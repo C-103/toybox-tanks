@@ -7,6 +7,17 @@ import { cellOf, passable } from './nav';
 import { firstShellContact } from './shell-contact';
 import type { Faction, Mine, Shell, SimulationEvent, Tank, World } from './types';
 
+// Owner / teammate / enemy contact matrix for current projectile and blast sources.
+// - Player direct shell: hurts enemy + teammate after ownerGrace; hurts shooter after
+//   ownerGrace (self-bank). Before ownerGrace it is inert to the shooter only.
+// - Enemy direct shell (sentry/roamer/bruiser): hurts players and other enemies after
+//   ownerGrace; hurts shooter after ownerGrace. Friendly fire is globally on.
+// - Mine blast (player/prankster): hurts every living tank except none; blocked by
+//   solid walls/cork line-of-sight. Mines do not use ownerGrace.
+// - Mortar/pom blast (lobber): same as mine blast (all factions, LOS-blocked, no grace).
+// - Direct shells cancel any other direct shell on contact, regardless of faction.
+// - Mines do not cancel shells except via explicit shot trigger handled in mine logic;
+//   blasts are area damage, not shell entities.
 const MINE_OFFSET = 20;
 const MINE_RECHARGE = 1.2;
 const MINE_CHAIN_FUSE = 0.12;
@@ -29,32 +40,22 @@ export function blastCanHurt(
   return tank.alive && (cfg.friendlyFire || tank.faction !== sourceFaction);
 }
 
+// PR 3: every tank has 1 HP, so one qualifying contact disables it. There is no
+// post-hit invulnerability, non-lethal damage branch or multi-hit state.
 export function damage(world: World, tank: Tank, events?: SimulationEvent[]): boolean {
-  if (!tank.alive || tank.invuln > 0) {
+  if (!tank.alive) {
     return false;
   }
 
-  tank.hp = Math.max(0, tank.hp - 1);
+  tank.hp = 0;
+  tank.alive = false;
   tank.hurt = 0.25;
-  record(world, `Hit · ${tank.id} · HP ${String(tank.hp)}`);
+  tank.charge = 0;
+  spawnExplosion(world, tank.x, tank.y);
+  record(world, `Hit · ${tank.id} · HP 0`);
+  record(world, `Disabled · ${tank.id}`);
 
-  if (tank.hp <= 0) {
-    tank.alive = false;
-    tank.charge = 0;
-    spawnExplosion(world, tank.x, tank.y);
-    record(world, `Disabled · ${tank.id}`);
-  } else {
-    poof(world, tank.x, tank.y, 'poof');
-    if (tank.faction === 'player') {
-      tank.invuln = CONFIG.postHitInvulnerability;
-    } else {
-      tank.invuln = 0.2;
-      tank.stun = 0.3;
-      tank.charge = 0;
-    }
-  }
-
-  events?.push({ type: 'damage', faction: tank.faction, destroyed: !tank.alive });
+  events?.push({ type: 'damage', faction: tank.faction, destroyed: true });
   return true;
 }
 
@@ -199,16 +200,8 @@ export function shoot(world: World, tank: Tank, events?: SimulationEvent[]): boo
     return false;
   }
 
-  const pivot = world.pivot;
-  if (tank.faction === 'player') {
-    if (pivot !== undefined) {
-      const available = tank.ammo ?? pivot.magazineSize;
-      if (available < 1) {
-        return false;
-      }
-    } else if (activeShells(world, tank.id) >= CONFIG.activeShellLimit) {
-      return false;
-    }
+  if (tank.faction === 'player' && tank.ammo < 1) {
+    return false;
   }
 
   const kind = tank.faction === 'enemy' ? (tank.kind ?? 'sentry') : null;
@@ -216,11 +209,10 @@ export function shoot(world: World, tank: Tank, events?: SimulationEvent[]): boo
   if (kind !== null && shellFactor <= 0) {
     return false;
   }
-  const baseShellSpeed = pivot?.shellSpeed ?? CONFIG.shellSpeed;
   const speed =
-    pivot !== undefined && kind === 'sentry'
-      ? baseShellSpeed * pivot.enemyShellSpeedFactor
-      : baseShellSpeed * shellFactor;
+    kind === 'sentry'
+      ? CONFIG.shellSpeed * CONFIG.enemyShellSpeedFactor
+      : CONFIG.shellSpeed * shellFactor;
   world.nextShell += 1;
   const shell: Shell = {
     id: world.nextShell,
@@ -236,11 +228,11 @@ export function shoot(world: World, tank: Tank, events?: SimulationEvent[]): boo
   };
 
   world.shells.push(shell);
-  if (tank.faction === 'player' && pivot !== undefined) {
-    tank.ammo = Math.max(0, (tank.ammo ?? pivot.magazineSize) - 1);
-    tank.cooldown = pivot.firingCooldown;
+  if (tank.faction === 'player') {
+    tank.ammo = Math.max(0, tank.ammo - 1);
+    tank.cooldown = CONFIG.firingCooldown;
   } else {
-    tank.cooldown = tank.faction === 'player' ? CONFIG.firingCooldown : KINDS[kind ?? 'sentry'].cd;
+    tank.cooldown = KINDS[kind ?? 'sentry'].cd;
   }
   world.shots += 1;
   events?.push({ type: 'shot', faction: tank.faction });
@@ -266,7 +258,7 @@ export function resolveShellCollisions(world: World, dt: number, events?: Simula
     return;
   }
 
-  const friendlyFireRules = world.pivot ?? CONFIG;
+  const friendlyFireRules = CONFIG;
 
   // Terrain/tank fractions and pair fractions use the same normalized step.
   // Infinity distinguishes no obstacle from an obstacle exactly at step end.
@@ -403,7 +395,7 @@ export function advanceShell(
 ): void {
   let remaining = distance;
   let contacts = 0;
-  const friendlyFireRules = world.pivot ?? CONFIG;
+  const friendlyFireRules = CONFIG;
 
   while (remaining > 1e-7 && !shell.dead && contacts < CONFIG.maxProjectileContacts) {
     contacts += 1;

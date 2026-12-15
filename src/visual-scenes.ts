@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import { KINDS, MINE } from './sim/kinds';
-import type { Cork, Effect, Mine, Pom, World } from './sim/types';
+import type { Cork, Effect, World } from './sim/types';
 import { createTank, createWorld } from './sim/world';
 import { createMotionWorld, isMotionScene, MOTION_SCENES } from './visual-motion-scenes';
 
@@ -61,8 +61,8 @@ export const VISUAL_SCENES = [
       'Sentry, Roamer, Bruiser, Lobber, and Prankster art, colors, labels, HP pips, and bank telegraph.',
   },
   {
-    id: 'bruiser-cracked',
-    purpose: 'Healthy and cracked Bruiser art side by side for low-HP damage readability.',
+    id: 'bruiser',
+    purpose: 'A Bruiser at the default 1 HP ruleset for silhouette/readability coverage.',
   },
   {
     id: 'mines-armed',
@@ -157,7 +157,7 @@ export function createVisualWorld(name: VisualSceneId): World {
       world.corks = [cork('reflection-target', 320, 330, 3)];
       break;
     case 'combat-feedback':
-      first.invuln = CONFIG.postHitInvulnerability;
+      first.invuln = 0.6;
       enemy.charge = CONFIG.enemyTelegraph / 2;
       world.shells = [
         {
@@ -260,13 +260,13 @@ export function createVisualWorld(name: VisualSceneId): World {
           y: 210,
           vx: 330,
           vy: 0,
-          bounces: 0,
+          bounces: 1,
           age: 0.4,
           dead: false,
         },
       ];
       world.effects = stagedExplosion(470, 300);
-      world.decals = [{ x: 470, y: 300, type: 'scorch', angle: 0.9, scale: 1.35 }];
+      world.decals = [{ x: 470, y: 300, type: 'scorch', angle: 0.2, scale: 1.35 }];
       break;
     }
     case 'decal-atlas':
@@ -277,113 +277,80 @@ export function createVisualWorld(name: VisualSceneId): World {
       break;
     case 'enemy-kinds': {
       const kinds = ['sentry', 'roamer', 'bruiser', 'lobber', 'prankster'] as const;
-      const symbols = {
-        sentry: 's',
-        roamer: 'r',
-        bruiser: 'b',
-        lobber: 'l',
-        prankster: 'm',
-      } as const;
-      world.enemies = kinds.map((kind, index) => {
-        const positioned = createTank(
-          `${symbols[kind]}${String(index)}`,
-          'enemy',
-          240 + index * 155,
-          150,
-          kind,
-        );
-        positioned.angle = -Math.PI / 2 + (index - 2) * 0.4;
-        return positioned;
-      });
+      const ids = ['s0', 'r1', 'b2', 'l3', 'm4'];
+      world.enemies = kinds.map((kind, index) =>
+        createTank(ids[index] ?? `e${String(index)}`, 'enemy', 340 + index * 120, 270, kind),
+      );
       const bruiser = world.enemies[2];
       if (bruiser !== undefined) {
-        bruiser.hp = 3;
+        bruiser.charge = 0.5;
         bruiser.ai.plan = {
-          solution: {
-            angle: 0,
-            score: 1,
-            segments: [
-              { x1: bruiser.x + 18, y1: bruiser.y, x2: bruiser.x + 150, y2: bruiser.y - 40 },
-              { x1: bruiser.x + 150, y1: bruiser.y - 40, x2: bruiser.x + 210, y2: bruiser.y + 70 },
-            ],
-          },
-          time: KINDS.bruiser.teleBank / 2,
+          solution: { angle: -Math.PI / 4, segments: [], score: 0.5 },
+          time: 0.4,
         };
       }
       break;
     }
-    case 'bruiser-cracked': {
-      const healthy = createTank('b0', 'enemy', 360, 210, 'bruiser');
-      const cracked = createTank('b1', 'enemy', 620, 330, 'bruiser');
-      healthy.angle = 0;
-      cracked.angle = Math.PI / 3;
-      cracked.hp = 2;
-      world.enemies = [healthy, cracked];
+    case 'bruiser': {
+      // PR 3 makes all tanks 1 HP; keep the bruiser silhouette/readability coverage.
+      world.enemies = [createTank('b1', 'enemy', 480, 280, 'bruiser')];
       break;
     }
     case 'mines-armed': {
-      const p1 = world.players[0];
-      const p2 = world.players[1];
-      if (p1 === undefined || p2 === undefined) {
-        throw new Error('Mine fixture players missing');
+      const owner = world.players[0];
+      if (owner === undefined) {
+        throw new Error('Missing player for mine scene');
       }
-      const prankster = createTank('m0', 'enemy', 760, 210, 'prankster');
-      world.enemies.push(prankster);
-      const mines: Mine[] = [
-        { id: 0, owner: p1, x: 320, y: 300, faction: 'player', armed: 0, dead: false },
+      const enemy = world.enemies[0];
+      if (enemy === undefined) {
+        throw new Error('Missing enemy for mine scene');
+      }
+      world.nextMine = 4;
+      world.mines = [
+        { id: 1, owner, x: 420, y: 300, faction: 'player', armed: 0, dead: false },
+        { id: 2, owner, x: 520, y: 300, faction: 'player', armed: MINE.arm, dead: false },
         {
-          id: 1,
-          owner: p1,
-          x: 520,
-          y: 300,
-          faction: 'player',
-          armed: MINE.armPlayer,
-          dead: false,
-        },
-        {
-          id: 2,
-          owner: prankster,
-          x: 700,
+          id: 3,
+          owner: enemy,
+          x: 620,
           y: 300,
           faction: 'enemy',
           armed: MINE.arm,
           dead: false,
           fuse: 0.12,
         },
-        { id: 3, owner: p2, x: 420, y: 410, faction: 'player', armed: MINE.armPlayer, dead: false },
+        { id: 4, owner, x: 720, y: 300, faction: 'player', armed: MINE.arm, dead: false },
       ];
-      world.mines = mines;
-      world.nextMine = mines.length;
       break;
     }
     case 'wall-art':
-      world.walls.push(
+      world.walls = [
+        { x: 0, y: CONFIG.gridY, w: CONFIG.tile, h: CONFIG.tile },
+        { x: CONFIG.tile, y: CONFIG.gridY, w: CONFIG.tile, h: CONFIG.tile },
         { x: 360, y: 250, w: CONFIG.tile, h: CONFIG.tile },
         { x: 400, y: 250, w: CONFIG.tile, h: CONFIG.tile },
         { x: 440, y: 250, w: CONFIG.tile, h: CONFIG.tile },
-      );
+      ];
       break;
-    case 'lobber-pom': {
-      const lobber = createTank('l0', 'enemy', 760, 150, 'lobber');
-      lobber.angle = Math.PI * 0.75;
-      world.enemies.push(lobber);
-      const pom: Pom = {
-        id: 1,
-        faction: 'enemy',
-        sx: lobber.x,
-        sy: lobber.y,
-        x: 560,
-        y: 240,
-        tx: 420,
-        ty: 320,
-        flight: KINDS.lobber.flight / 2,
-        life: KINDS.lobber.flight,
-        blast: KINDS.lobber.blast,
-        dead: false,
-      };
-      world.poms = [pom];
+    case 'lobber-pom':
+      world.enemies = [createTank('l0', 'enemy', 300, 360, 'lobber')];
+      world.poms = [
+        {
+          id: 1,
+          faction: 'enemy',
+          sx: 300,
+          sy: 360,
+          x: 360,
+          y: 260,
+          tx: 420,
+          ty: 320,
+          flight: KINDS.lobber.flight * 0.4,
+          life: KINDS.lobber.flight,
+          blast: KINDS.lobber.blast,
+          dead: false,
+        },
+      ];
       break;
-    }
   }
 
   return world;

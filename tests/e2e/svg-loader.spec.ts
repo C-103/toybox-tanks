@@ -15,7 +15,12 @@ const TANK_WITHOUT_OPTIONAL_LAYERS =
   '</svg>';
 
 interface SvgLoaderModule {
-  splitTank(source: string): { hull: string; turret: string | null; key: string | null };
+  splitTank(source: string): {
+    hull: string;
+    turret: string | null;
+    key: string | null;
+    clamps: string | null;
+  };
   isSplitSvgLayers(layers: unknown): boolean;
   svgAssets: {
     prepare(id: string): Promise<unknown>;
@@ -25,7 +30,7 @@ interface SvgLoaderModule {
 async function splitInBrowser(
   page: Page,
   source: string,
-): Promise<{ hull: string; turret: string | null; key: string | null }> {
+): Promise<{ hull: string; turret: string | null; key: string | null; clamps: string | null }> {
   return page.evaluate(async (svg) => {
     const moduleUrl = '/src/render/svg-loader.ts';
     const loader = (await import(/* @vite-ignore */ moduleUrl)) as SvgLoaderModule;
@@ -62,6 +67,7 @@ test.describe('svg loader DOM path', () => {
     expect(layers.hull).toContain('id="hull"');
     expect(layers.turret).toBeNull();
     expect(layers.key).toBeNull();
+    expect(layers.clamps).toBeNull();
   });
 
   test('loads the checked-in wall SVG through the real raw glob', async ({ page }) => {
@@ -123,6 +129,8 @@ test.describe('svg loader DOM path', () => {
         'tank-bruiser',
         'tank-lobber',
         'tank-prankster',
+        'tank-mortar-p1',
+        'tank-mortar-p2',
       ];
       const isDecoded = (value: unknown): boolean =>
         value instanceof HTMLImageElement && value.naturalWidth === 128;
@@ -156,6 +164,8 @@ test.describe('svg loader DOM path', () => {
       ['tank-bruiser', true, true, true],
       ['tank-lobber', true, true, true],
       ['tank-prankster', true, true, true],
+      ['tank-mortar-p1', true, true, true],
+      ['tank-mortar-p2', true, true, true],
     ]);
     expect(results.filter((result) => result.keyPresent).map((result) => result.id)).toEqual([
       'tank-p1',
@@ -165,6 +175,8 @@ test.describe('svg loader DOM path', () => {
       'tank-bruiser',
       'tank-lobber',
       'tank-prankster',
+      'tank-mortar-p1',
+      'tank-mortar-p2',
     ]);
     expect(results.every((result) => !result.keyPresent || result.keyDecoded)).toBe(true);
   });
@@ -181,6 +193,7 @@ test.describe('svg loader DOM path', () => {
         'pom-marker',
         'shell-player',
         'shell-enemy',
+        'shell-p2',
         'fx-spark',
         'fx-poof',
         'fx-explosion',
@@ -217,6 +230,7 @@ test.describe('svg loader DOM path', () => {
       'pom-marker': 100,
       'shell-player': 64,
       'shell-enemy': 64,
+      'shell-p2': 64,
       'fx-spark': 160,
       'fx-poof': 160,
       'fx-explosion': 160,

@@ -34,6 +34,11 @@ describe('svg loader', () => {
     expect(Object.keys(ASSET_MANIFEST)).toEqual(
       expect.arrayContaining([
         'tank-p1',
+        'tank-mortar-p1',
+        'tank-mortar-p2',
+        'shell-p2',
+        'shell-mortar-p1',
+        'shell-mortar-p2',
         'wall',
         'cork-3',
         'cork-2',
@@ -72,19 +77,21 @@ describe('svg loader', () => {
   });
 
   it('keeps checked-in tank art in the documented split-layer contract', () => {
-    const ids = [
-      'tank-p1',
-      'tank-p2',
-      'tank-sentry',
-      'tank-roamer',
-      'tank-bruiser',
-      'tank-lobber',
-      'tank-prankster',
+    const files = [
+      ['tank-p1', 'tank-p1.svg'],
+      ['tank-p2', 'tank-p2.svg'],
+      ['tank-sentry', 'tank-sentry.svg'],
+      ['tank-roamer', 'tank-roamer.svg'],
+      ['tank-bruiser', 'tank-bruiser.svg'],
+      ['tank-lobber', 'tank-lobber.svg'],
+      ['tank-prankster', 'tank-prankster.svg'],
+      ['tank-mortar-p1', 'tank-mortar.svg'],
+      ['tank-mortar-p2', 'tank-mortar-p2.svg'],
     ] as const;
 
-    for (const id of ids) {
+    for (const [id, file] of files) {
       const svg = readFileSync(
-        fileURLToPath(new URL(`../../src/assets/svg/${id}.svg`, import.meta.url)),
+        fileURLToPath(new URL(`../../src/assets/svg/${file}`, import.meta.url)),
         'utf8',
       );
       expect(validateSvg(svg), id).toEqual([]);
@@ -93,6 +100,80 @@ describe('svg loader', () => {
       expect(svg, id).toContain('<g id="hull">');
       expect(svg.includes('<g id="windup-key">'), id).toBe(true);
     }
+  });
+
+  it('keeps the two Mortar tank variants in the P1 blue / P2 amber palettes', () => {
+    const read = (file: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../src/assets/svg/${file}`, import.meta.url)), 'utf8');
+    const p1 = read('tank-mortar.svg');
+    const p2 = read('tank-mortar-p2.svg');
+
+    expect(p1).toContain('#378ebb');
+    expect(p1).toContain('#184760');
+    expect(p2).toContain('#ed9c40');
+    expect(p2).toContain('#7d4616');
+    expect(p2).not.toContain('#378ebb');
+    expect(p2).not.toContain('#184760');
+    for (const svg of [p1, p2]) {
+      expect(svg).toContain('id="clamps"');
+    }
+  });
+
+  it('keeps direct tank shells as the bullet silhouette and mortar rounds/poms as the lob silhouette', () => {
+    const read = (file: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../src/assets/svg/${file}`, import.meta.url)), 'utf8');
+    const paletteFree = (svg: string): string =>
+      svg
+        .replace(/#[0-9a-fA-F]{3,8}\b/g, '#COLOR')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const bullets = ['shell-player.svg', 'shell-p2.svg', 'shell-enemy.svg'].map(read);
+    const rounds = ['shell-mortar.svg', 'shell-mortar-p2.svg', 'pom.svg'].map(read);
+
+    // Bullet shells share the straight-flying silhouette but carry owner/enemy accent colors.
+    for (const svg of bullets) {
+      expect(validateSvg(svg)).toEqual([]);
+    }
+    expect(paletteFree(read('shell-player.svg'))).not.toBe(paletteFree(read('shell-enemy.svg')));
+    for (const svg of rounds) {
+      expect(validateSvg(svg)).toEqual([]);
+      expect(paletteFree(svg)).toBe(paletteFree(read('shell-mortar.svg')));
+    }
+    expect(paletteFree(read('shell-player.svg'))).not.toBe(paletteFree(read('shell-mortar.svg')));
+    expect(read('shell-player.svg')).toContain('#fff5b1');
+    expect(read('shell-p2.svg')).toContain('#ffd89c');
+    expect(read('shell-enemy.svg')).toContain('#f589ac');
+    expect(read('shell-mortar.svg')).toContain('#378ebb');
+    expect(read('shell-mortar-p2.svg')).toContain('#ed9c40');
+    expect(read('pom.svg')).toContain('#b86280');
+  });
+
+  it('keeps the Lobber tank in the Mortar silhouette with enemy colors', () => {
+    const read = (file: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../src/assets/svg/${file}`, import.meta.url)), 'utf8');
+    const paletteFree = (svg: string): string =>
+      svg
+        .replace(/#[0-9a-fA-F]{3,8}\b/g, '#COLOR')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const lobber = read('tank-lobber.svg');
+
+    expect(validateSvg(lobber)).toEqual([]);
+    expect(paletteFree(lobber)).toBe(paletteFree(read('tank-mortar.svg')));
+    expect(lobber).toContain('#b86280');
+    expect(lobber).toContain('#78384e');
+    expect(lobber).toContain('id="clamps"');
+  });
+
+  it('uses a neutral landing marker so the renderer can color it by owner', () => {
+    const marker = readFileSync(
+      fileURLToPath(new URL('../../src/assets/svg/pom-marker.svg', import.meta.url)),
+      'utf8',
+    );
+
+    expect(validateSvg(marker)).toEqual([]);
+    expect(marker).toContain('#f8fafc');
+    expect(marker).not.toContain('#d61f3f');
   });
 
   it('keeps checked-in A4 and decal/FX art in the documented viewBox contract', () => {
@@ -104,6 +185,9 @@ describe('svg loader', () => {
       'pom-marker': '0 0 100 100',
       'shell-player': '0 0 64 64',
       'shell-enemy': '0 0 64 64',
+      'shell-p2': '0 0 64 64',
+      'shell-mortar': '0 0 64 64',
+      'shell-mortar-p2': '0 0 64 64',
       'fx-spark': '0 0 160 160',
       'fx-poof': '0 0 160 160',
       'fx-explosion': '0 0 160 160',

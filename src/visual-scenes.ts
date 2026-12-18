@@ -1,4 +1,5 @@
 import { CONFIG } from './config';
+import { MORTAR_WEAPON } from './sim/chassis';
 import { KINDS, MINE } from './sim/kinds';
 import type { Cork, Effect, World } from './sim/types';
 import { createTank, createWorld } from './sim/world';
@@ -66,12 +67,30 @@ export const VISUAL_SCENES = [
   },
   {
     id: 'mines-armed',
-    purpose: 'Unarmed, armed, and chain-fused jack-in-the-box mines on the floor.',
+    purpose:
+      'Unarmed, P1/P2 armed, chain-fused, and warning jack-in-the-box mines with owner rings.',
   },
   { id: 'wall-art', purpose: 'Wall SVG art on the border and on adjacent interior tiles.' },
   {
     id: 'lobber-pom',
-    purpose: 'A lobbed pom in flight with its red landing ring above the floor.',
+    purpose: 'A lobbed pom in flight with its owner-colored landing ring above the floor.',
+  },
+  {
+    id: 'mortar-charge-preview',
+    purpose:
+      'P1 Mortar charging with shared floor marker, dashed guide, blast ring, and max-range tick.',
+  },
+  {
+    id: 'mortar-charge-p2-preview',
+    purpose: 'P2 Mortar charging so the orange owner cue can be checked against P1 blue.',
+  },
+  {
+    id: 'mortar-range-clamped',
+    purpose: 'A max-range charge whose landing point backs off an intact cork.',
+  },
+  {
+    id: 'mortar-arc-in-flight',
+    purpose: 'A player Mortar arc with ground shadow, lift zoom, and its pulsing landing marker.',
   },
   ...MOTION_SCENES,
 ] as const;
@@ -250,7 +269,21 @@ export function createVisualWorld(name: VisualSceneId): World {
       disabled.alive = false;
       disabled.hp = 0;
       world.players = [owner, disabled];
-      world.mines = [{ id: 1, owner, x: 470, y: 300, faction: 'player', armed: 1, dead: true }];
+      world.mines = [
+        {
+          id: 1,
+          ownerId: owner.id,
+          x: 470,
+          y: 300,
+          faction: 'player',
+          state: 'warning',
+          age: 1,
+          armLeft: 0,
+          fuseLeft: MINE.fusePlayer,
+          warnLeft: MINE.warn / 2,
+          dead: true,
+        },
+      ];
       world.shells = [
         {
           id: 3,
@@ -305,21 +338,73 @@ export function createVisualWorld(name: VisualSceneId): World {
       if (enemy === undefined) {
         throw new Error('Missing enemy for mine scene');
       }
-      world.nextMine = 4;
+      world.nextMine = 5;
       world.mines = [
-        { id: 1, owner, x: 420, y: 300, faction: 'player', armed: 0, dead: false },
-        { id: 2, owner, x: 520, y: 300, faction: 'player', armed: MINE.arm, dead: false },
+        {
+          id: 1,
+          ownerId: owner.id,
+          x: 420,
+          y: 300,
+          faction: 'player',
+          state: 'arming',
+          age: 0,
+          armLeft: MINE.armPlayer,
+          fuseLeft: MINE.fusePlayer,
+          warnLeft: 0,
+          dead: false,
+        },
+        {
+          id: 2,
+          ownerId: owner.id,
+          x: 520,
+          y: 300,
+          faction: 'player',
+          state: 'armed',
+          age: 1,
+          armLeft: 0,
+          fuseLeft: MINE.fusePlayer,
+          warnLeft: 0,
+          dead: false,
+        },
         {
           id: 3,
-          owner: enemy,
+          ownerId: enemy.id,
           x: 620,
           y: 300,
           faction: 'enemy',
-          armed: MINE.arm,
+          state: 'armed',
+          age: 1,
+          armLeft: 0,
+          fuseLeft: MINE.chainDelay,
+          warnLeft: 0,
           dead: false,
-          fuse: 0.12,
         },
-        { id: 4, owner, x: 720, y: 300, faction: 'player', armed: MINE.arm, dead: false },
+        {
+          id: 4,
+          ownerId: owner.id,
+          x: 720,
+          y: 300,
+          faction: 'player',
+          state: 'warning',
+          age: 2,
+          armLeft: 0,
+          fuseLeft: null,
+          warnLeft: MINE.warn / 2,
+          dead: false,
+        },
+        {
+          id: 5,
+          ownerId: 'p2',
+          x: 820,
+          y: 300,
+          faction: 'player',
+          state: 'armed',
+          age: 1,
+          armLeft: 0,
+          fuseLeft: MINE.fusePlayer,
+          warnLeft: 0,
+          dead: false,
+        },
       ];
       break;
     }
@@ -332,12 +417,81 @@ export function createVisualWorld(name: VisualSceneId): World {
         { x: 440, y: 250, w: CONFIG.tile, h: CONFIG.tile },
       ];
       break;
-    case 'lobber-pom':
-      world.enemies = [createTank('l0', 'enemy', 300, 360, 'lobber')];
+    case 'mortar-charge-preview': {
+      world.players = [
+        createTank('p1', 'player', 260, 300, null, 'mortar'),
+        createTank('p2', 'player', 800, 450),
+      ];
+      const mortar = world.players[0];
+      if (mortar === undefined) {
+        throw new Error('Mortar fixture player missing');
+      }
+      mortar.angle = 0;
+      mortar.fireHeld = 0.6;
+      break;
+    }
+    case 'mortar-charge-p2-preview': {
+      world.players = [
+        createTank('p1', 'player', 200, 180),
+        createTank('p2', 'player', 800, 450, null, 'mortar'),
+      ];
+      const mortar = world.players[1];
+      if (mortar === undefined) {
+        throw new Error('Mortar fixture player missing');
+      }
+      mortar.angle = Math.PI;
+      mortar.fireHeld = 0.8;
+      break;
+    }
+    case 'mortar-range-clamped': {
+      world.players = [
+        createTank('p1', 'player', 200, 200, null, 'mortar'),
+        createTank('p2', 'player', 800, 450),
+      ];
+      const mortar = world.players[0];
+      if (mortar === undefined) {
+        throw new Error('Mortar fixture player missing');
+      }
+      mortar.angle = 0;
+      mortar.fireHeld = MORTAR_WEAPON.groundLock;
+      world.corks = [cork('range-clamp', 520, 200, 3)];
+      break;
+    }
+    case 'mortar-arc-in-flight': {
+      world.players = [
+        createTank('p1', 'player', 260, 300, null, 'mortar'),
+        createTank('p2', 'player', 800, 450),
+      ];
+      world.nextPom = 1;
       world.poms = [
         {
           id: 1,
+          kind: 'arc',
+          faction: 'player',
+          ownerId: 'p1',
+          sx: 260,
+          sy: 300,
+          x: 420,
+          y: 250,
+          tx: 520,
+          ty: 300,
+          flight: MORTAR_WEAPON.flight * 0.45,
+          life: MORTAR_WEAPON.flight,
+          blast: MORTAR_WEAPON.blast,
+          dead: false,
+        },
+      ];
+      break;
+    }
+    case 'lobber-pom':
+      world.enemies = [createTank('l0', 'enemy', 300, 360, 'lobber')];
+      world.nextPom = 1;
+      world.poms = [
+        {
+          id: 1,
+          kind: 'pom',
           faction: 'enemy',
+          ownerId: 'l0',
           sx: 300,
           sy: 360,
           x: 360,

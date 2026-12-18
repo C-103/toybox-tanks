@@ -1,9 +1,11 @@
 import { CONFIG } from '../config';
 import { bodyHeading } from '../presentation/body-heading';
+import { arcLandingPoint } from '../sim/ballistics';
 import { firstTerrain, isSolidCork, reflect } from '../sim/collision';
+import { MORTAR_WEAPON } from '../sim/chassis';
 import { ENEMY_REGISTRY, enemyEntryForKind } from '../sim/enemy-registry';
 import { KINDS, MINE, type EnemyKindSpec } from '../sim/kinds';
-import type { Cork, Effect, EffectType, Shell, Tank, Wall, World } from '../sim/types';
+import type { Cork, Effect, EffectType, Faction, Shell, Tank, Wall, World } from '../sim/types';
 import { ASSET_MANIFEST } from './asset-manifest';
 import { computeCanvasSize } from './canvas-size';
 
@@ -55,6 +57,8 @@ export type CorkImages = Partial<Record<CorkImageId, CanvasImageSource>>;
 export type TankArtId =
   | 'tank-p1'
   | 'tank-p2'
+  | 'tank-mortar-p1'
+  | 'tank-mortar-p2'
   | 'tank-sentry'
   | 'tank-roamer'
   | 'tank-bruiser'
@@ -65,6 +69,7 @@ export type TankLayers = {
   readonly hull: CanvasImageSource;
   readonly turret: CanvasImageSource | null;
   readonly key: CanvasImageSource | null;
+  readonly clamps?: CanvasImageSource | null;
 };
 
 export type TankImages = Partial<Record<TankArtId, TankLayers>>;
@@ -76,7 +81,10 @@ export type SpriteArtId =
   | 'pom'
   | 'pom-marker'
   | 'shell-player'
+  | 'shell-p2'
   | 'shell-enemy'
+  | 'shell-mortar-p1'
+  | 'shell-mortar-p2'
   | 'fx-spark'
   | 'fx-poof'
   | 'fx-explosion'
@@ -129,7 +137,11 @@ const ENEMY_ART_IDS = {
 
 function tankArtId(tank: Tank): TankArtId | null {
   if (tank.faction === 'player') {
-    return tank.id === 'p1' ? 'tank-p1' : 'tank-p2';
+    const blue = tank.id === 'p1';
+    if (tank.chassis === 'mortar') {
+      return blue ? 'tank-mortar-p1' : 'tank-mortar-p2';
+    }
+    return blue ? 'tank-p1' : 'tank-p2';
   }
   return tank.kind === null ? null : ENEMY_ART_IDS[tank.kind];
 }
@@ -142,6 +154,13 @@ function enemyLight(kind: Tank['kind']): string {
   return kind === null
     ? '#e4a2b9'
     : (enemyEntryForKind(ENEMY_REGISTRY, kind)?.lightColor ?? '#e4a2b9');
+}
+
+function ownerColor(faction: Faction, ownerId: string): string {
+  if (faction === 'enemy') {
+    return KINDS.lobber.color;
+  }
+  return ownerId === 'p2' ? '#ed9c40' : '#378ebb';
 }
 
 /** Draws the pulsing sticker-halo underlay for tabletop pickups. */
@@ -428,8 +447,70 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
     }
   };
 
+  const drawArcPreview = (world: World, player: Tank): void => {
+    const hold = player.fireHeld ?? MORTAR_WEAPON.tapMax;
+    const landing = arcLandingPoint(world, player, hold);
+    const color = ownerColor(player.faction, player.id);
+    const dx = Math.cos(player.angle);
+    const dy = Math.sin(player.angle);
+    const markerSize = spriteSize('pom-marker');
+
+    ctx.save();
+    ctx.strokeStyle = `${color}99`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(player.x + dx * 27, player.y + dy * 27);
+    ctx.lineTo(landing.x, landing.y);
+    ctx.stroke();
+
+    const maxX = player.x + dx * MORTAR_WEAPON.maxRange;
+    const maxY = player.y + dy * MORTAR_WEAPON.maxRange;
+    ctx.strokeStyle = `${color}66`;
+    ctx.beginPath();
+    ctx.moveTo(maxX - dy * 6, maxY + dx * 6);
+    ctx.lineTo(maxX + dy * 6, maxY - dx * 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = `${color}1f`;
+    ctx.strokeStyle = `${color}b3`;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(landing.x, landing.y, MORTAR_WEAPON.blast, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const image = spriteImages['pom-marker'];
+    if (image !== undefined) {
+      ctx.drawImage(
+        image,
+        landing.x - markerSize / 2,
+        landing.y - markerSize / 2,
+        markerSize,
+        markerSize,
+      );
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(landing.x, landing.y, markerSize / 2 - 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(landing.x - 7, landing.y);
+    ctx.lineTo(landing.x + 7, landing.y);
+    ctx.moveTo(landing.x, landing.y - 7);
+    ctx.lineTo(landing.x, landing.y + 7);
+    ctx.stroke();
+    ctx.restore();
+  };
+
   const drawAim = (world: World, player: Tank): void => {
     if (!player.alive) {
+      return;
+    }
+    if (player.chassis === 'mortar' && player.fireHeld !== null) {
+      drawArcPreview(world, player);
       return;
     }
 
@@ -472,6 +553,7 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
     hull: CanvasImageSource,
     turret: CanvasImageSource,
     key: CanvasImageSource | null,
+    clamps: CanvasImageSource | null,
     headingAngle: number,
     dark: string,
     light: string,
@@ -488,6 +570,14 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
     ctx.save();
     ctx.rotate(headingAngle);
     ctx.drawImage(hull, -half, -half, size, size);
+    if (clamps !== null) {
+      const locked = isPlayer
+        ? tank.groundLock > 0 || tank.fireHeld !== null
+        : tank.groundLock > 0 || tank.charge > 0;
+      if (locked) {
+        ctx.drawImage(clamps, -half, -half, size, size);
+      }
+    }
     if (key !== null) {
       ctx.save();
       const winding = isPlayer
@@ -598,10 +688,42 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
       ctx.setLineDash([]);
     }
 
+    if (tank.chassis === 'mortar' && (tank.cooldown > 0 || tank.groundLock > 0)) {
+      const color = ownerColor(tank.faction, tank.id);
+      const remaining = Math.max(tank.cooldown, tank.groundLock);
+      const duration = Math.max(MORTAR_WEAPON.lobCooldown, MORTAR_WEAPON.groundLock);
+      const progress = 1 - Math.max(0, Math.min(1, remaining / duration));
+      ctx.save();
+      ctx.fillStyle = `${color}12`;
+      ctx.strokeStyle = `${color}66`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const artId = tankArtId(tank);
     const layers = artId === null ? undefined : tankImages[artId];
     if (layers !== undefined && layers.turret !== null) {
-      drawSvgTank(tank, world, layers.hull, layers.turret, layers.key, heading, dark, light, spec);
+      drawSvgTank(
+        tank,
+        world,
+        layers.hull,
+        layers.turret,
+        layers.key,
+        layers.clamps ?? null,
+        heading,
+        dark,
+        light,
+        spec,
+      );
       ctx.restore();
       return;
     }
@@ -799,7 +921,8 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
       if (mine.dead) {
         continue;
       }
-      const armed = mine.armed >= (mine.owner.faction === 'player' ? MINE.armPlayer : MINE.arm);
+      const armed = mine.state !== 'arming';
+      const warning = mine.state === 'warning';
       const artId: SpriteArtId = armed
         ? spriteImages['tile-mine-armed'] !== undefined
           ? 'tile-mine-armed'
@@ -818,18 +941,39 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
         ctx.ellipse(0, 5, 12, 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        rounded(-9, -9, 18, 18, 4, armed ? '#e8b23a' : '#8b8578', armed ? '#7c4b0a' : '#5c584e');
-        rounded(-10, -11, 20, 5, 2, armed ? '#c43b3b' : '#6f6a5e', '#4d3a24');
+        rounded(
+          -9,
+          -9,
+          18,
+          18,
+          4,
+          warning ? '#ff8a3a' : armed ? '#e8b23a' : '#8b8578',
+          armed ? '#7c4b0a' : '#5c584e',
+        );
+        rounded(-10, -11, 20, 5, 2, warning ? '#d94a2b' : armed ? '#c43b3b' : '#6f6a5e', '#4d3a24');
       }
 
       if (armed) {
+        if (mine.faction === 'player') {
+          const color = ownerColor(mine.faction, mine.ownerId);
+          ctx.save();
+          ctx.globalAlpha = warning ? 0.5 : 0.18;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash(warning ? [] : [6, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, MINE.blast, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
         ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(world.time * 7));
-        ctx.fillStyle = '#ffe36e';
+        ctx.fillStyle = warning ? '#ffd0a0' : '#ffe36e';
         ctx.beginPath();
         ctx.arc(0, 0, 3, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#c43b3b';
+        ctx.strokeStyle = warning ? '#ff5a2a' : '#c43b3b';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -846,6 +990,17 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
         ctx.setLineDash([]);
       }
       ctx.restore();
+
+      if (warning) {
+        ctx.save();
+        ctx.globalAlpha = 0.4 + 0.4 * Math.abs(Math.sin(world.time * 10));
+        ctx.strokeStyle = '#ff8a3a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10 + (1 - mine.warnLeft / MINE.warn) * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   };
 
@@ -855,29 +1010,37 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
         continue;
       }
       const progress = pom.life > 0 ? 1 - pom.flight / pom.life : 1;
-
+      const remaining = Math.max(0, pom.life - pom.flight);
+      const pulse = remaining <= 0.3 ? 0.55 + 0.45 * Math.abs(Math.sin(world.time * 24)) : 1;
+      const color = ownerColor(pom.faction, pom.ownerId);
       const image = spriteImages['pom-marker'];
+      const size = spriteSize('pom-marker');
+
       ctx.save();
       ctx.translate(pom.tx, pom.ty);
-      ctx.globalAlpha = 0.45 + 0.55 * progress;
+      ctx.globalAlpha = (0.45 + 0.55 * progress) * pulse;
       if (image !== undefined) {
-        const size = spriteSize('pom-marker');
         ctx.drawImage(image, -size / 2, -size / 2, size, size);
-      } else {
-        ctx.strokeStyle = '#d61f3f';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 5]);
-        ctx.beginPath();
-        ctx.arc(0, 0, pom.blast, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(-6, 0);
-        ctx.lineTo(6, 0);
-        ctx.moveTo(0, -6);
-        ctx.lineTo(0, 6);
-        ctx.stroke();
       }
+      ctx.fillStyle = `${color}1f`;
+      ctx.strokeStyle = `${color}cc`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, pom.blast, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, size / 2 - 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7);
+      ctx.lineTo(0, 7);
+      ctx.stroke();
       ctx.restore();
     }
   };
@@ -889,38 +1052,38 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
       }
       const progress = pom.life > 0 ? 1 - pom.flight / pom.life : 1;
       const lift = Math.sin(progress * Math.PI) * 18;
+      const zoom = 1 + (pom.life > 0 ? Math.min(pom.flight / pom.life, 1) : 1) * 0.14;
+      const artId: SpriteArtId =
+        pom.kind === 'arc' ? (pom.ownerId === 'p2' ? 'shell-mortar-p2' : 'shell-mortar-p1') : 'pom';
+      const image = spriteImages[artId];
 
-      const image = spriteImages.pom;
+      ctx.save();
+      ctx.fillStyle = '#1b141055';
+      ctx.beginPath();
+      ctx.arc(pom.x, pom.y, 8 + progress * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       ctx.save();
       ctx.translate(pom.x, pom.y - lift);
+      ctx.scale(zoom, zoom);
+      // One shell silhouette for Mortar arcs and Lobber poms; color carries ownership.
+      ctx.rotate(Math.atan2(pom.ty - pom.sy, pom.tx - pom.sx));
       if (image !== undefined) {
-        const size = spriteSize('pom');
+        const size = spriteSize(artId);
         ctx.drawImage(image, -size / 2, -size / 2, size, size);
-      } else {
-        ctx.fillStyle = '#46b3a4';
-        ctx.strokeStyle = '#1d5a52';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffffffaa';
-        ctx.beginPath();
-        ctx.arc(-2, -2, 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#d61f3f';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(4, -5);
-        ctx.lineTo(8, -9);
-        ctx.stroke();
       }
       ctx.restore();
     }
   };
 
   const drawShell = (shell: Shell): void => {
-    const artId: SpriteArtId = shell.faction === 'enemy' ? 'shell-enemy' : 'shell-player';
+    const artId: SpriteArtId =
+      shell.faction === 'enemy'
+        ? 'shell-enemy'
+        : shell.owner === 'p2'
+          ? 'shell-p2'
+          : 'shell-player';
     const image = spriteImages[artId];
     ctx.save();
     ctx.translate(shell.x, shell.y);
@@ -928,13 +1091,6 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
     if (image !== undefined) {
       const size = spriteSize(artId);
       ctx.drawImage(image, -size / 2, -size / 2, size, size);
-    } else {
-      ctx.strokeStyle = shell.faction === 'enemy' ? '#7a274e' : '#6d5c2d';
-      ctx.lineWidth = 1;
-      ctx.fillStyle = shell.faction === 'enemy' ? '#f589ac' : '#fff5b1';
-      rounded(-5, -3, 10, 6, 3, ctx.fillStyle, ctx.strokeStyle);
-      ctx.fillStyle = '#ffffffb0';
-      ctx.fillRect(-1, -1, 3, 1.5);
     }
     if (shell.bounces > 0) {
       ctx.strokeStyle = '#fff';
@@ -1147,9 +1303,17 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
       ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
       drawFloor(world);
       drawDecals(world);
+      for (const player of world.players) {
+        if (!player.alive) {
+          drawTank(player, world);
+        }
+      }
+      drawMines(world);
 
       for (const player of world.players) {
-        drawAim(world, player);
+        if (player.alive) {
+          drawAim(world, player);
+        }
       }
       for (const wall of world.walls) {
         drawWall(wall);
@@ -1161,12 +1325,13 @@ export function createRenderer(canvas: RenderCanvas): Renderer {
       }
       drawTelegraphs(world);
       drawPomMarkers(world);
-      drawMines(world);
       for (const enemy of world.enemies) {
         drawTank(enemy, world);
       }
       for (const player of world.players) {
-        drawTank(player, world);
+        if (player.alive) {
+          drawTank(player, world);
+        }
       }
       for (const shell of world.shells) {
         drawShell(shell);

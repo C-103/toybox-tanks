@@ -1,3 +1,5 @@
+import type { ChassisId } from './chassis';
+
 export type Faction = 'player' | 'enemy';
 
 export type EnemyKind = 'sentry' | 'roamer' | 'bruiser' | 'lobber' | 'prankster';
@@ -6,6 +8,12 @@ export type SimulationEvent =
   | { readonly type: 'shot'; readonly faction: Faction }
   | { readonly type: 'terrain'; readonly kind: 'bounce' | 'wall' | 'cork' | 'shellCollision' }
   | { readonly type: 'damage'; readonly faction: Faction; readonly destroyed: boolean }
+  | {
+      readonly type: 'mine';
+      readonly action: 'laid' | 'warning' | 'detonated';
+      readonly faction: Faction;
+    }
+  | { readonly type: 'arc'; readonly action: 'launched' | 'landed'; readonly faction: Faction }
   | { readonly type: 'outcome'; readonly state: 'cleared' | 'defeat' | 'completed' };
 
 export type Mode = 'coop' | 'solo';
@@ -80,6 +88,7 @@ export interface Tank {
   readonly id: string;
   readonly faction: Faction;
   readonly kind: EnemyKind | null;
+  readonly chassis: ChassisId | null;
   readonly maxHp: number;
   x: number;
   y: number;
@@ -96,12 +105,15 @@ export interface Tank {
   ammoRecharge: number;
   charge: number;
   hurt: number;
-  stun: number;
+  groundLock: number;
   phase: number;
   vx: number;
   vy: number;
   mineCooldown: number;
+  mines: number;
   altPrev: boolean;
+  fireHeld: number | null;
+  firePrev: boolean;
   targetId: string | null;
   track: number;
   ai: EnemyAi;
@@ -120,20 +132,29 @@ export interface Shell {
   dead: boolean;
 }
 
+export type MineState = 'arming' | 'armed' | 'warning' | 'detonated';
+
 export interface Mine {
   readonly id: number;
-  readonly owner: Tank;
+  readonly ownerId: string;
   readonly x: number;
   readonly y: number;
   readonly faction: Faction;
-  armed: number;
+  state: MineState;
+  age: number;
+  armLeft: number;
+  fuseLeft: number | null;
+  warnLeft: number;
   dead: boolean;
-  fuse?: number;
 }
+
+export type PomKind = 'pom' | 'arc';
 
 export interface Pom {
   readonly id: number;
+  readonly kind: PomKind;
   readonly faction: Faction;
+  readonly ownerId: string;
   readonly sx: number;
   readonly sy: number;
   x: number;
@@ -194,6 +215,7 @@ export interface World {
   events: string[];
   nextShell: number;
   nextMine: number;
+  nextPom: number;
   shots: number;
   bounces: number;
   rngState: number;

@@ -459,3 +459,69 @@ for (const touch of [true, false]) {
     await page.evaluate(() => window.dispatchEvent(new Event('test-pad-start-up')));
   });
 }
+
+test('Mortar hides the mine button and forces hold-to-fire', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?tanks=mortar,striker');
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await expect(page.locator('#holdFireToggle')).toBeChecked();
+  await expect(page.locator('#holdFireToggle')).toBeDisabled();
+  await expect(page.getByText(/Hold to fire is forced for Mortar/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await page.getByRole('button', { name: /Roll out!/ }).click();
+  await expect(page.locator('#driveZone')).toBeVisible();
+  await expect(page.locator('#altBtn')).toBeHidden();
+  const started = await ticks(page);
+  expect(started.players[0]?.chassis).toBe('mortar');
+  expect(errors).toEqual([]);
+});
+
+test('Mortar touch fire lobs a pom on release, without a direct shell', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?tanks=mortar,striker');
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await page.getByRole('button', { name: /Roll out!/ }).click();
+  expect((await ticks(page)).players[0]?.chassis).toBe('mortar');
+
+  const app = await page.locator('#app').boundingBox();
+  const arena = await page.locator('#game').boundingBox();
+  if (app === null || arena === null) {
+    throw new Error('Missing mobile controls or arena');
+  }
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  const aim = { x: app.x + app.width * 0.66, y: arena.y + arena.height * 0.55, id: 2 };
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [aim] });
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ ...aim, x: aim.x + 50 }],
+  });
+  await frames(page);
+  const held = await ticks(page);
+  expect(held.poms).toHaveLength(0);
+  expect(held.shots).toBe(0);
+
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await frames(page);
+  const released = await ticks(page, 2);
+  expect(released.poms).toHaveLength(1);
+  expect(released.shells).toHaveLength(0);
+  expect(released.shots).toBe(0);
+  await session.detach();
+  expect(errors).toEqual([]);
+});
+
+test('Striker keeps the mine button and the hold-fire setting', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await expect(page.locator('#holdFireToggle')).toBeEnabled();
+  await expect(page.getByText(/Hold to fire is forced for Mortar/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await page.getByRole('button', { name: /Roll out!/ }).click();
+  await expect(page.locator('#altBtn')).toBeVisible();
+  expect((await ticks(page)).players[0]?.chassis).toBe('striker');
+});

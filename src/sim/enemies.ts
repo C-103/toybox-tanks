@@ -396,7 +396,7 @@ function updatePrankster(world: World, enemy: Tank, dt: number): void {
 
   enemy.angle = enemy.heading;
 
-  const ownMines = world.mines.filter((mine) => mine.owner === enemy && !mine.dead).length;
+  const ownMines = world.mines.filter((mine) => mine.ownerId === enemy.id && !mine.dead).length;
   if (
     enemy.mineCooldown <= 0 &&
     ownMines < spec.maxMines &&
@@ -405,13 +405,10 @@ function updatePrankster(world: World, enemy: Tank, dt: number): void {
     ) &&
     world.mines.every((mine) => mine.dead || Math.hypot(mine.x - enemy.x, mine.y - enemy.y) > 55)
   ) {
-    layMine(
-      world,
-      enemy,
-      enemy.x - Math.cos(enemy.heading) * 20,
-      enemy.y - Math.sin(enemy.heading) * 20,
-    );
-    enemy.mineCooldown = seen ? spec.mineCdSeen : spec.mineCd;
+    const mine = layMine(world, enemy, enemy.x, enemy.y, { fuseLeft: null, armLeft: 0.4 });
+    if (mine !== null) {
+      enemy.mineCooldown = seen ? spec.mineCdSeen : spec.mineCd;
+    }
   }
 }
 
@@ -425,8 +422,9 @@ export function updateEnemy(
     return;
   }
   enemy.hurt = Math.max(0, enemy.hurt - dt);
-  enemy.stun = Math.max(0, enemy.stun - dt);
-  if (enemy.stun > 0) {
+  // groundLock decays in the shared stepWorld tick, not here, so it cannot
+  // decay twice for enemies and players get the same timing.
+  if (enemy.groundLock > 0) {
     enemy.vx = 0;
     enemy.vy = 0;
     return;

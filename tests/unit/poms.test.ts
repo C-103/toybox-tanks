@@ -10,7 +10,9 @@ function pomAt(tx: number, ty: number): Pom {
   const flight = KINDS.lobber.flight;
   return {
     id: 1,
+    kind: 'pom',
     faction: 'enemy',
+    ownerId: 'l0',
     sx: tx,
     sy: ty,
     x: tx,
@@ -117,5 +119,24 @@ describe('lobber poms', () => {
 
     expect(world.corks[0]?.hitsRemaining).toBe(2);
     expect(world.corks[0]?.destroyed).toBe(false);
+  });
+
+  it('keeps pom ids unique after a landed pom is removed', () => {
+    const world = createEmptyWorld('coop');
+    const enemy = createTank('l0', 'enemy', 100, 300, 'lobber');
+    const target = createTank('p1', 'player', 400, 300);
+    world.enemies = [enemy];
+    world.players = [target];
+
+    const first = spawnPom(world, enemy, target);
+    expect(first.id).toBe(1);
+
+    first.flight = 0;
+    updatePoms(world, 1 / 120);
+    world.poms = world.poms.filter((pom) => !pom.dead);
+
+    const second = spawnPom(world, enemy, target);
+    expect(second.id).toBe(2);
+    expect(world.nextPom).toBe(2);
   });
 });

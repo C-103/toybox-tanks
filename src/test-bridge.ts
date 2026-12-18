@@ -1,5 +1,8 @@
 import { CONFIG } from './config';
 import { advanceWorld } from './presentation/body-heading';
+import { DEFAULT_LOADOUT, parseLoadout, type PlayerLoadout } from './sim/chassis';
+import { makeMine } from './sim/combat';
+import { MINE } from './sim/kinds';
 import { MAPS } from './sim/maps';
 import type {
   Command,
@@ -32,11 +35,15 @@ export type ScenarioName =
   | 'cleared'
   | 'defeat'
   | 'completed'
-  | 'error';
+  | 'error'
+  | 'tanks'
+  | 'mine-chain'
+  | 'mortar-charge';
 
 export interface ScenarioOptions {
   readonly room?: number;
   readonly mode?: Mode;
+  readonly chassis?: PlayerLoadout | string;
 }
 
 export interface AdvanceOptions {
@@ -47,6 +54,7 @@ export interface AdvanceOptions {
 export interface TankSnapshot {
   readonly id: string;
   readonly faction: Tank['faction'];
+  readonly chassis: Tank['chassis'];
   readonly x: number;
   readonly y: number;
   readonly spawnX: number;
@@ -60,6 +68,8 @@ export interface TankSnapshot {
   readonly ammo: number;
   readonly ammoRecharge: number;
   readonly charge: number;
+  readonly mines: number;
+  readonly fireHeld: number | null;
   readonly targetId: string | null;
   readonly track: number;
 }
@@ -91,9 +101,12 @@ export interface MineSnapshot {
   readonly faction: Mine['faction'];
   readonly x: number;
   readonly y: number;
-  readonly armed: number;
+  readonly state: Mine['state'];
+  readonly age: number;
+  readonly armLeft: number;
+  readonly fuseLeft: number | null;
+  readonly warnLeft: number;
   readonly dead: boolean;
-  readonly fuse?: number;
 }
 
 export interface PomSnapshot {
@@ -116,6 +129,7 @@ export interface TestSnapshot {
   readonly ticks: number;
   readonly nextShell: number;
   readonly nextMine: number;
+  readonly nextPom: number;
   readonly shots: number;
   readonly bounces: number;
   readonly walls: readonly Wall[];
@@ -141,6 +155,7 @@ export interface TestBridgeHost {
   showError(message: string): void;
   showLevelSelect?(mode: Mode): void;
   showOptions?(): void;
+  showTanks?(): void;
 }
 
 export interface ToyboxTestBridge {
@@ -166,6 +181,7 @@ function snapshotTank(tank: Tank): TankSnapshot {
   return {
     id: tank.id,
     faction: tank.faction,
+    chassis: tank.chassis,
     x: tank.x,
     y: tank.y,
     spawnX: tank.spawnX,
@@ -179,6 +195,8 @@ function snapshotTank(tank: Tank): TankSnapshot {
     ammo: tank.ammo,
     ammoRecharge: tank.ammoRecharge,
     charge: tank.charge,
+    mines: tank.mines,
+    fireHeld: tank.fireHeld,
     targetId: tank.targetId,
     track: tank.track,
   };
@@ -212,13 +230,16 @@ function snapshotEffect(effect: Effect): EffectSnapshot {
 function snapshotMine(mine: Mine): MineSnapshot {
   return {
     id: mine.id,
-    owner: mine.owner.id,
+    owner: mine.ownerId,
     faction: mine.faction,
     x: mine.x,
     y: mine.y,
-    armed: mine.armed,
+    state: mine.state,
+    age: mine.age,
+    armLeft: mine.armLeft,
+    fuseLeft: mine.fuseLeft,
+    warnLeft: mine.warnLeft,
     dead: mine.dead,
-    ...(mine.fuse === undefined ? {} : { fuse: mine.fuse }),
   };
 }
 
@@ -245,6 +266,7 @@ export function snapshotWorld(world: World): TestSnapshot {
     ticks: Math.round(world.time / CONFIG.fixedStep),
     nextShell: world.nextShell,
     nextMine: world.nextMine,
+    nextPom: world.nextPom,
     shots: world.shots,
     bounces: world.bounces,
     walls: world.walls.map((wall) => ({ ...wall })),
@@ -275,31 +297,40 @@ function resolveMode(options: ScenarioOptions): Mode {
   return mode;
 }
 
+function resolveLoadout(options: ScenarioOptions): PlayerLoadout {
+  if (options.chassis === undefined) return DEFAULT_LOADOUT;
+  if (typeof options.chassis === 'string') return parseLoadout(options.chassis);
+  const a = options.chassis[0] === 'mortar' ? 'mortar' : 'striker';
+  const b = options.chassis[1] === 'mortar' ? 'mortar' : 'striker';
+  return [a, b];
+}
+
 function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
+  const loadout = resolveLoadout(options);
   switch (name) {
     case 'menu': {
-      const world = createWorld(0, 'coop');
+      const world = createWorld(0, 'coop', loadout);
       world.state = 'menu';
       return world;
     }
     case 'level-select': {
-      const world = createWorld(0, resolveMode(options));
+      const world = createWorld(0, resolveMode(options), loadout);
       world.state = 'menu';
       return world;
     }
     case 'options': {
-      const world = createWorld(0, 'coop');
+      const world = createWorld(0, 'coop', loadout);
       world.state = 'menu';
       return world;
     }
     case 'coop':
-      return createWorld(resolveRoom(options), 'coop');
+      return createWorld(resolveRoom(options), 'coop', loadout);
     case 'solo':
-      return createWorld(resolveRoom(options), 'solo');
+      return createWorld(resolveRoom(options), 'solo', loadout);
     case 'room':
-      return createWorld(resolveRoom(options), resolveMode(options));
+      return createWorld(resolveRoom(options), resolveMode(options), loadout);
     case 'active-shot': {
-      const world = createWorld(resolveRoom(options), resolveMode(options));
+      const world = createWorld(resolveRoom(options), resolveMode(options), loadout);
       const player = world.players[0];
       if (player !== undefined) {
         player.angle = 0;
@@ -311,7 +342,7 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
       return world;
     }
     case 'disabled-player': {
-      const world = createWorld(resolveRoom(options), 'coop');
+      const world = createWorld(resolveRoom(options), 'coop', loadout);
       const player = world.players[1];
       if (player !== undefined) {
         player.alive = false;
@@ -320,12 +351,12 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
       return world;
     }
     case 'paused': {
-      const world = createWorld(resolveRoom(options), resolveMode(options));
+      const world = createWorld(resolveRoom(options), resolveMode(options), loadout);
       world.state = 'paused';
       return world;
     }
     case 'cleared': {
-      const world = createWorld(0, resolveMode(options));
+      const world = createWorld(0, resolveMode(options), loadout);
       for (const enemy of world.enemies) {
         enemy.alive = false;
       }
@@ -333,7 +364,7 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
       return world;
     }
     case 'defeat': {
-      const world = createWorld(0, resolveMode(options));
+      const world = createWorld(0, resolveMode(options), loadout);
       for (const player of world.players) {
         player.alive = false;
         player.hp = 0;
@@ -342,7 +373,7 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
       return world;
     }
     case 'completed': {
-      const world = createWorld(MAPS.length - 1, 'coop');
+      const world = createWorld(MAPS.length - 1, 'coop', loadout);
       for (const enemy of world.enemies) {
         enemy.alive = false;
       }
@@ -353,6 +384,46 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
       const world = createEmptyWorld(resolveMode(options));
       world.state = 'error';
       world.events = [ERROR_MESSAGE];
+      return world;
+    }
+    case 'tanks': {
+      const defaultMixed: PlayerLoadout = ['striker', 'mortar'];
+      const world = createWorld(
+        0,
+        resolveMode(options),
+        options.chassis === undefined ? defaultMixed : loadout,
+      );
+      world.state = 'menu';
+      return world;
+    }
+    case 'mine-chain': {
+      const world = createWorld(resolveRoom(options), 'coop', loadout);
+      const player = world.players[0];
+      if (player !== undefined) {
+        const mine = makeMine(world, player, player.x + 90, player.y, {
+          fuseLeft: 1,
+          armLeft: 0,
+        });
+        mine.state = 'warning';
+        mine.warnLeft = MINE.warn;
+      }
+      return world;
+    }
+    case 'mortar-charge': {
+      const defaultMortar: PlayerLoadout = ['mortar', 'striker'];
+      const world = createWorld(
+        resolveRoom(options),
+        resolveMode(options),
+        options.chassis === undefined ? defaultMortar : loadout,
+      );
+      const fire: Command = { x: 0, y: 0, turn: 0, fire: true };
+      const idle: Command = { x: 0, y: 0, turn: 0, fire: false };
+      // Release first so the next tick is a real press edge, then hold past
+      // tapMax so the gesture stays armed for the visual scene.
+      advanceWorld(world, CONFIG.fixedStep, [idle, idle]);
+      for (let tick = 0; tick < 40; tick += 1) {
+        advanceWorld(world, CONFIG.fixedStep, [fire, idle]);
+      }
       return world;
     }
   }
@@ -403,6 +474,8 @@ export function createTestBridge(host: TestBridgeHost): ToyboxTestBridge {
         host.showLevelSelect?.(resolveMode(options));
       } else if (name === 'options') {
         host.showOptions?.();
+      } else if (name === 'tanks') {
+        host.showTanks?.();
       }
       host.takeClock();
       return snapshotWorld(host.getWorld());

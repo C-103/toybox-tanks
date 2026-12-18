@@ -1,6 +1,21 @@
 import { CONFIG } from '../config';
+import {
+  CHASSIS,
+  DEFAULT_LOADOUT,
+  MORTAR_WEAPON,
+  STRIKER,
+  type ChassisId,
+  type PlayerLoadout,
+} from './chassis';
 import { moveTank } from './collision';
-import { advanceShell, altWeapon, resolveShellCollisions, shoot, updateMines } from './combat';
+import {
+  advanceShell,
+  altWeapon,
+  launchArc,
+  resolveShellCollisions,
+  shoot,
+  updateMines,
+} from './combat';
 import { turnToward, updateEnemy } from './enemies';
 import { record } from './feedback';
 import { ENEMY_REGISTRY, isCoopOnlySymbol } from './enemy-registry';
@@ -27,13 +42,16 @@ export function createTank(
   x: number,
   y: number,
   kind: EnemyKind | null = faction === 'enemy' ? 'sentry' : null,
+  chassis: ChassisId | null = faction === 'player' ? STRIKER.id : null,
 ): Tank {
   const spec = kind === null ? null : KINDS[kind];
+  const playerSpec = faction === 'player' ? CHASSIS[chassis ?? STRIKER.id] : null;
   const hp = faction === 'player' ? CONFIG.playerHealth : (spec?.hp ?? 1);
   return {
     id,
     faction,
     kind,
+    chassis: faction === 'player' ? (chassis ?? STRIKER.id) : null,
     maxHp: hp,
     x,
     y,
@@ -46,16 +64,19 @@ export function createTank(
     alive: true,
     invuln: 0,
     cooldown: 0,
-    ammo: CONFIG.magazineSize,
+    ammo: playerSpec?.magazineSize ?? CONFIG.magazineSize,
     ammoRecharge: 0,
     charge: 0,
     hurt: 0,
-    stun: 0,
+    groundLock: 0,
     phase: 0,
     vx: 0,
     vy: 0,
     mineCooldown: 0,
+    mines: playerSpec?.mineStock ?? 0,
     altPrev: false,
+    fireHeld: null,
+    firePrev: true,
     targetId: null,
     track: 0,
     ai: {
@@ -90,13 +111,19 @@ export function createEmptyWorld(mode: Mode): World {
     events: [],
     nextShell: 0,
     nextMine: 0,
+    nextPom: 0,
     shots: 0,
     bounces: 0,
     rngState: 1234,
   };
 }
 
-function populateWorldFromMap(world: World, data: MapData, mode: Mode): void {
+function populateWorldFromMap(
+  world: World,
+  data: MapData,
+  mode: Mode,
+  loadout: PlayerLoadout,
+): void {
   const checked = validateMap(data);
   if (!checked.ok) {
     throw new Error(`${data.name}:\n${checked.errors.join('\n')}`);
@@ -125,8 +152,17 @@ function populateWorldFromMap(world: World, data: MapData, mode: Mode): void {
           destroyed: false,
         });
       } else if (cell === '1' || (cell === '2' && mode === 'coop')) {
+        const slot = cell === '1' ? 0 : 1;
+        const chassis = loadout[slot];
         world.players.push(
-          createTank(`p${cell}`, 'player', px + CONFIG.tile / 2, py + CONFIG.tile / 2, null),
+          createTank(
+            `p${cell}`,
+            'player',
+            px + CONFIG.tile / 2,
+            py + CONFIG.tile / 2,
+            null,
+            chassis,
+          ),
         );
       } else if (ENEMY_SYMBOL_KIND.has(cell)) {
         const kind = ENEMY_SYMBOL_KIND.get(cell);
@@ -141,6 +177,7 @@ function populateWorldFromMap(world: World, data: MapData, mode: Mode): void {
           px + CONFIG.tile / 2,
           py + CONFIG.tile / 2,
           kind,
+          null,
         );
         enemy.angle = Math.PI / 2;
         enemy.heading = Math.PI / 2;
@@ -158,7 +195,11 @@ function populateWorldFromMap(world: World, data: MapData, mode: Mode): void {
   record(world, `Room loaded: ${data.name}`);
 }
 
-export function createWorld(index: number, mode: Mode): World {
+export function createWorld(
+  index: number,
+  mode: Mode,
+  loadout: PlayerLoadout = DEFAULT_LOADOUT,
+): World {
   const data = MAPS[index];
   if (data === undefined) {
     throw new Error(`Unknown room ${String(index)}`);
@@ -167,12 +208,54 @@ export function createWorld(index: number, mode: Mode): World {
   const world = createEmptyWorld(mode);
   world.room = index;
   world.rngState = 1234 + index;
-  populateWorldFromMap(world, data, mode);
+  populateWorldFromMap(world, data, mode, loadout);
   return world;
 }
 
 export function canTriggerSharedRetry(world: Pick<World, 'state'>): boolean {
   return world.state === 'playing' || world.state === 'defeat' || world.state === 'cleared';
+}
+
+export function discardGestures(world: World): void {
+  for (const player of world.players) {
+    player.fireHeld = null;
+    player.firePrev = true;
+  }
+}
+
+function updateMortarGesture(
+  world: World,
+  player: Tank,
+  fire: boolean,
+  dt: number,
+  events?: SimulationEvent[],
+): void {
+  if (!player.alive) {
+    player.fireHeld = null;
+    player.firePrev = fire;
+    return;
+  }
+
+  if (player.fireHeld === null) {
+    // Press edge starts gesture only when cooldown is ready.
+    if (fire && !player.firePrev && player.cooldown <= 1e-8) {
+      player.fireHeld = 0;
+    }
+    // else ignore: held-through-start, held-through-cooldown, or no press.
+  } else {
+    // Gesture active.
+    if (fire) {
+      player.fireHeld = Math.min(MORTAR_WEAPON.groundLock, player.fireHeld + dt);
+    } else {
+      // Every press/release lobs. A tap is just a 0s hold: launchArc clamps it
+      // to minRange, so there is no separate direct-shell gesture.
+      const held = player.fireHeld;
+      player.fireHeld = null;
+      launchArc(world, player, Math.max(held, MORTAR_WEAPON.tapMax), events);
+    }
+  }
+
+  player.firePrev = fire;
 }
 
 function commitOutcome(
@@ -229,6 +312,10 @@ export function stepWorld(
   for (const tank of [...world.players, ...world.enemies]) {
     tank.cooldown = Math.max(0, tank.cooldown - dt);
     tank.invuln = Math.max(0, tank.invuln - dt);
+    tank.groundLock = Math.max(0, tank.groundLock - dt);
+    if (tank.groundLock < 1e-8) {
+      tank.groundLock = 0;
+    }
     if (tank.faction === 'player') {
       tank.mineCooldown = Math.max(0, tank.mineCooldown - dt);
     }
@@ -238,23 +325,22 @@ export function stepWorld(
     if (!player.alive) {
       continue;
     }
-    if (player.ammo >= CONFIG.magazineSize) {
-      player.ammo = CONFIG.magazineSize;
+    const chassis = CHASSIS[player.chassis ?? STRIKER.id];
+    if (player.ammo >= chassis.magazineSize) {
+      player.ammo = chassis.magazineSize;
       player.ammoRecharge = 0;
       continue;
     }
     let recharge = player.ammoRecharge + dt;
     let nextAmmo = player.ammo;
-    while (nextAmmo < CONFIG.magazineSize && recharge >= CONFIG.shellRechargeTime - 1e-9) {
+    while (nextAmmo < chassis.magazineSize && recharge >= chassis.shellRechargeTime - 1e-9) {
       nextAmmo += 1;
       recharge =
-        nextAmmo >= CONFIG.magazineSize ? 0 : Math.max(0, recharge - CONFIG.shellRechargeTime);
+        nextAmmo >= chassis.magazineSize ? 0 : Math.max(0, recharge - chassis.shellRechargeTime);
     }
     player.ammo = nextAmmo;
     player.ammoRecharge = recharge;
   }
-
-  const playerSpeed = CONFIG.playerSpeed;
 
   world.players.forEach((player, index) => {
     if (!player.alive) {
@@ -262,6 +348,16 @@ export function stepWorld(
     }
 
     const command = commands[index] ?? NEUTRAL_COMMAND;
+    if (player.groundLock > 0) {
+      // Artillery is locked to the floor while it recovers. A button held
+      // through the lock must not become a fresh press when it ends.
+      player.vx = 0;
+      player.vy = 0;
+      player.fireHeld = null;
+      player.firePrev = command.fire;
+      return;
+    }
+
     let mx = command.x;
     let my = command.y;
     const length = Math.hypot(mx, my);
@@ -271,27 +367,44 @@ export function stepWorld(
       my /= length;
     }
 
+    const chassis = CHASSIS[player.chassis ?? STRIKER.id];
     const px = player.x;
     const py = player.y;
-    moveTank(world, player, mx * playerSpeed * dt, my * playerSpeed * dt);
+    moveTank(world, player, mx * chassis.speed * dt, my * chassis.speed * dt);
     player.vx = (player.x - px) / Math.max(dt, 1e-6);
     player.vy = (player.y - py) / Math.max(dt, 1e-6);
     player.track += Math.hypot(mx, my) * dt * 12;
 
-    if (command.aim !== undefined) {
+    // A Mortar must be stationary to aim or charge. "Driving" is command
+    // input, not measured velocity, so the rule stays deterministic.
+    const drivingMortar = chassis.id === 'mortar' && Math.hypot(mx, my) > 0;
+    if (drivingMortar) {
+      player.fireHeld = null;
+      if (command.fire) player.firePrev = true;
+    } else if (command.aim !== undefined) {
       player.angle = turnToward(player.angle, command.aim, CONFIG.turretRotationSpeed * dt);
     } else {
       player.angle += command.turn * CONFIG.turretRotationSpeed * dt;
     }
 
-    if (command.fire) {
-      shoot(world, player, events);
-    }
     const alt = command.alt === true;
-    if (alt && !player.altPrev) {
-      altWeapon(world, player);
+    if (alt && !player.altPrev && chassis.id !== 'mortar') {
+      altWeapon(world, player, events);
     }
     player.altPrev = alt;
+
+    // Weapon firing / gesture (PR4): Striker uses press-to-shoot; Mortar uses hold-to-lob release.
+    if (chassis.id === 'mortar') {
+      if (!drivingMortar) {
+        updateMortarGesture(world, player, command.fire, dt, events);
+      }
+    } else {
+      if (command.fire) {
+        shoot(world, player, events);
+      }
+      player.firePrev = command.fire;
+      player.fireHeld = null;
+    }
   });
 
   for (const enemy of world.enemies) {

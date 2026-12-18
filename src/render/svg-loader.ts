@@ -20,6 +20,7 @@ export type SplitSvgLayers = {
   readonly hull: CanvasImageSource;
   readonly turret: CanvasImageSource | null;
   readonly key: CanvasImageSource | null;
+  readonly clamps: CanvasImageSource | null;
 };
 
 export type SingleSvgLayers = {
@@ -111,6 +112,7 @@ export function splitTank(src: string): {
   hull: string;
   turret: string | null;
   key: string | null;
+  clamps: string | null;
 } {
   const doc = new DOMParser().parseFromString(src, 'image/svg+xml');
   if (
@@ -125,7 +127,7 @@ export function splitTank(src: string): {
 
   const hull = root.cloneNode(true) as Element;
   for (const child of Array.from(hull.children)) {
-    if (child.id === 'turret' || child.id === 'windup-key') {
+    if (child.id === 'turret' || child.id === 'windup-key' || child.id === 'clamps') {
       child.remove();
     }
   }
@@ -147,6 +149,7 @@ export function splitTank(src: string): {
     hull: serializer.serializeToString(hull),
     turret: only('turret'),
     key: only('windup-key'),
+    clamps: only('clamps'),
   };
 }
 
@@ -225,6 +228,7 @@ export function createSvgAssetAdapter(options: SvgLoaderOptions = {}): SvgAssetA
             hull: await decode(split.hull),
             turret: split.turret === null ? null : await decode(split.turret),
             key: split.key === null ? null : await decode(split.key),
+            clamps: split.clamps === null ? null : await decode(split.clamps),
           };
         }
         return { full: await decode(source) };

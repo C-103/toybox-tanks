@@ -296,7 +296,7 @@ describe('experimental solo touch gesture adapter', () => {
     expect(world.shots).toBe(0);
   });
 
-  it('lays one mine per secondary press and detonates it on the next release and press', () => {
+  it('lays one mine per secondary press and detonates it on the next press', () => {
     const adapter = new TouchAdapter();
     const world = createWorld(0, 'solo');
     const liveMines = (): number => world.mines.filter((mine) => !mine.dead).length;

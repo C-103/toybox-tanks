@@ -39,6 +39,24 @@ describe('world creation', () => {
     expect(world.players[0]?.id).toBe('p1');
   });
 
+  it('defaults players to Striker with neutral gesture and mine state', () => {
+    const world = createWorld(0, 'coop');
+
+    expect(world.players.map((player) => player.chassis)).toEqual(['striker', 'striker']);
+    expect(world.players.every((player) => player.mines === 2)).toBe(true);
+    expect(world.players.every((player) => player.fireHeld === null)).toBe(true);
+    expect(world.players.every((player) => player.firePrev)).toBe(true);
+    expect(world.enemies.every((enemy) => enemy.chassis === null)).toBe(true);
+  });
+
+  it('assigns explicit loadouts by player slot and ignores the second in solo', () => {
+    const coop = createWorld(0, 'coop', ['mortar', 'striker']);
+    expect(coop.players.map((player) => player.chassis)).toEqual(['mortar', 'striker']);
+
+    const solo = createWorld(0, 'solo', ['striker', 'mortar']);
+    expect(solo.players.map((player) => player.chassis)).toEqual(['striker']);
+  });
+
   it('rejects unknown rooms and exposes an empty error world helper', () => {
     const unknownRoom = MAPS.length;
     expect(() => createWorld(unknownRoom, 'coop')).toThrow(`Unknown room ${String(unknownRoom)}`);
@@ -275,11 +293,30 @@ describe('simulation reset invariants', () => {
     player.cooldown = 0.2;
     player.hurt = 0.1;
     player.track = 99;
+    player.fireHeld = 0.4;
+    player.firePrev = false;
     world.time = 12;
     world.shots = 5;
     world.bounces = 2;
     world.nextShell = 9;
     world.nextMine = 3;
+    world.nextPom = 7;
+    world.poms.push({
+      id: 7,
+      kind: 'arc',
+      faction: 'player',
+      ownerId: 'p1',
+      sx: 10,
+      sy: 10,
+      x: 10,
+      y: 10,
+      tx: 100,
+      ty: 100,
+      flight: 1,
+      life: 1,
+      blast: 46,
+      dead: false,
+    });
     world.shells.push({
       id: 9,
       owner: 'p1',
@@ -301,13 +338,17 @@ describe('simulation reset invariants', () => {
     expect(fresh.bounces).toBe(0);
     expect(fresh.nextShell).toBe(0);
     expect(fresh.nextMine).toBe(0);
+    expect(fresh.nextPom).toBe(0);
     expect(fresh.shells).toEqual([]);
     expect(fresh.mines).toEqual([]);
+    expect(fresh.poms).toEqual([]);
     expect(fresh.effects).toEqual([]);
     expect(fresh.players[0]?.ammo).toBe(CONFIG.magazineSize);
     expect(fresh.players[0]?.ammoRecharge).toBe(0);
     expect(fresh.players[0]?.cooldown).toBe(0);
     expect(fresh.players[0]?.hurt).toBe(0);
     expect(fresh.players[0]?.track).toBe(0);
+    expect(fresh.players[0]?.fireHeld).toBeNull();
+    expect(fresh.players[0]?.firePrev).toBe(true);
   });
 });

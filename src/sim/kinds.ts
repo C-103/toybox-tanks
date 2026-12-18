@@ -107,8 +107,8 @@ export const KINDS: Record<
     mineCd: 0,
     mineCdSeen: 0,
     maxMines: 0,
-    color: '#46b3a4',
-    dark: '#1d5a52',
+    color: '#b86280',
+    dark: '#78384e',
   },
   prankster: {
     hp: 1,
@@ -133,4 +133,22 @@ export const KINDS: Record<
   },
 };
 
-export const MINE = { r: 9, blast: 52, arm: 0.9, armPlayer: 0.4 } as const;
+// Time a mobile artillery piece stays locked to the floor after launching so
+// it cannot drive, turn, aim or fire. Shared by player Mortars and Lobbers.
+export const GROUND_LOCK_TIME = 1.25;
+
+export const MINE = {
+  r: 9,
+  blast: 72,
+  arm: 0.35,
+  armPlayer: 0.4,
+  armEnemy: 0.4,
+  fuse: 20,
+  fusePlayer: 20,
+  warn: 0.35,
+  chainDelay: 0.12,
+  layGap: 0.5,
+  minSpacing: 24,
+  activeLimit: 1,
+  stock: 99,
+} as const;

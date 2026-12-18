@@ -1,8 +1,6 @@
 import { CONFIG } from '../config';
-import { hasLineOfSight } from './collision';
-import { blastCanHurt, damage } from './combat';
-import { addDecal, spawnExplosion } from './feedback';
-import { KINDS } from './kinds';
+import { explodeBlast } from './combat';
+import { GROUND_LOCK_TIME, KINDS } from './kinds';
 import { cellOf, passable } from './nav';
 import type { Pom, SimulationEvent, Tank, World } from './types';
 
@@ -28,9 +26,12 @@ export function spawnPom(world: World, enemy: Tank, target: Tank): Pom {
   tx = clamp(tx, 24, CONFIG.width - 24);
   ty = clamp(ty, CONFIG.gridY + 24, CONFIG.gridY + CONFIG.rows * CONFIG.tile - 24);
 
+  world.nextPom += 1;
   const pom: Pom = {
-    id: world.poms.length + 1,
+    id: world.nextPom,
+    kind: 'pom',
     faction: enemy.faction,
+    ownerId: enemy.id,
     sx: enemy.x,
     sy: enemy.y,
     x: enemy.x,
@@ -44,46 +45,29 @@ export function spawnPom(world: World, enemy: Tank, target: Tank): Pom {
   };
   world.poms.push(pom);
   enemy.cooldown = spec.cd * (world.mode === 'coop' ? 0.85 : 1);
+  enemy.groundLock = GROUND_LOCK_TIME;
   return pom;
 }
 
-function chipCorks(world: World, pom: Pom): void {
-  for (const cork of world.corks) {
-    if (cork.destroyed || cork.hitsRemaining <= 0) {
-      continue;
-    }
-    const qx = clamp(pom.tx, cork.x, cork.x + cork.w);
-    const qy = clamp(pom.ty, cork.y, cork.y + cork.h);
-    if (Math.hypot(pom.tx - qx, pom.ty - qy) >= pom.blast) {
-      continue;
-    }
-    cork.hitsRemaining = Math.max(0, cork.hitsRemaining - 1);
-    cork.destroyed = cork.hitsRemaining === 0;
-    if (cork.destroyed) {
-      addDecal(world, cork.x + cork.w / 2, cork.y + cork.h / 2, 'cork-crumbs', 1);
-    }
-  }
-}
-
 function explode(world: World, pom: Pom, events?: SimulationEvent[]): void {
-  spawnExplosion(world, pom.tx, pom.ty);
-  addDecal(world, pom.tx, pom.ty, 'scorch', 1.2);
-
-  for (const target of [...world.players, ...world.enemies]) {
-    if (!blastCanHurt(target, pom.faction)) {
-      continue;
-    }
-    if (Math.hypot(target.x - pom.tx, target.y - pom.ty) >= pom.blast + target.r * 0.4) {
-      continue;
-    }
-    // The ground blast is blocked by permanent walls and solid corks.
-    if (!hasLineOfSight(world, pom.tx, pom.ty, target.x, target.y)) {
-      continue;
-    }
-    damage(world, target, events);
+  const isArc = pom.kind === 'arc';
+  if (isArc) {
+    events?.push({ type: 'arc', action: 'landed', faction: pom.faction });
   }
-
-  chipCorks(world, pom);
+  explodeBlast(
+    world,
+    {
+      x: pom.tx,
+      y: pom.ty,
+      radius: pom.blast,
+      // Arcs match mine cork behavior; enemy poms keep the plain chip radius.
+      corkRadius: isArc ? pom.blast * 0.8 : pom.blast,
+      faction: pom.faction,
+      source: isArc ? 'arc' : 'pom',
+      chainRadius: isArc ? pom.blast : 0,
+    },
+    events,
+  );
 }
 
 export function updatePoms(world: World, dt: number, events?: SimulationEvent[]): void {
@@ -107,7 +91,7 @@ export function updatePoms(world: World, dt: number, events?: SimulationEvent[])
 
     pom.x = pom.tx;
     pom.y = pom.ty;
-    explode(world, pom, events);
     pom.dead = true;
+    explode(world, pom, events);
   }
 }

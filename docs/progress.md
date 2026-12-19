@@ -1,6 +1,6 @@
 # Toybox Tanks — current progress
 
-Updated: 2026-12-18
+Updated: 2026-12-19
 
 This file records **current state only**. Do not append a new historical section for
 completed work. When work merges or is superseded, leave one line here and move its
@@ -12,63 +12,54 @@ Live PR, CI and deployment state is authoritative on GitHub.
 
 ## Active work
 
-Issue #83 PR 4 (Striker & Mortar) slices 01–05 are implemented locally on
-`feature/83-pr4-add-striker-and-mortar-player-vehicles` at `e9e3a30`
-(all commits `Refs #83` except the earlier `2a89e37` UI checkpoint). PR #92 is open
-against `main` (`b8c34ea`) with remote head `9590e33`; local commits after that are
-unpushed. CI is authoritative on the pushed SHA only. No merge or GitHub write was made.
-The full plan is in `docs/plans/pr4-striker-mortar/`.
+Issue #83 PR 5 (shared revive + one appended authored room) is in progress on
+`feature/83-pr5-shared-revive` (up to date with `origin/feature/83-pr5-shared-revive`).
+Base is `main` @ `1517da5` (PR 4 / #92 merged; evidence in
+[`docs/history/issue-83-pr4-2026-12.md`](history/issue-83-pr4-2026-12.md)).
+The PR 5 plan is in `docs/plans/pr5-shared-revive/`.
 
-## Feature summary
+Implemented and pushed (CI reported green by owner):
 
-PR 4 adds a Striker/Mortar loadout (default Striker/Striker), shootable armed mines
-with restored remote detonation and one-active-mine/unlimited-uses rules, and a
-tap/hold Mortar lob with shared landing math, stand-still firing, a 1.25 s
-post-launch ground lock for players and Lobbers, and mine-level player-arc blast.
-Renderer, UI, SVG art and a development visual catalogue cover the new states.
-Room geometry and order are unchanged; the golden replay was re-baselined only for
-room 9's Lobber. ADR 0007 records the durable rules; ADR 0006 remains the default
-combat ruleset.
+- `973cf0d` — PR 5 phased plan.
+- `1988f8d` — slice 01 sim revive rules (state/constants, proximity hold, one shared
+  co-op charge, revive-only protection, damage gate, tests).
+- `26ebc40` — slice 02 rendering/HUD/test bridge (wreck progress ring, disabled HUD
+  revive status, bridge snapshots/scenarios, visual scenes/catalogue entries).
+- `2fcbad8` — slice 03 map/docs/tests: appended `Second Chance` (20th room) after
+  `Prank Alley`, ADR 0008, architecture/verification updates, config/map/revive tests.
 
-Follow-up fix commits on top of the original PR4 slice work: `655a385` and `e9e3a30`
-restore direct Striker shells to the bullet silhouette (mortar rounds remain the
-lobbed arc/pom silhouette with owner/enemy accent colors) and make Mortar/Lobber
-stabilizer claws a separate SVG layer shown only while actually locked/charging.
+## Next action
+
+Re-run `npm run capture:visual:baseline` on a quiet working tree (or from a clean temp worktree)
+so the catalogue can be published as a single-revision dev evidence snapshot; current staging is
+complete for 80 scenes but unpublished because local docs changed during capture. Do not claim
+aesthetic approval. Then decide whether to commit the small README/progress doc fixes and ask the
+owner to apply `.tmp/github/pr-83-pr5.md` to GitHub.
 
 ## Open items
 
-- Owner playtest and GitHub update/push/merge for PR #92; CI is authoritative once
-  the local head is pushed.
-- The development visual catalogue at `docs/visual-catalogue/current/` is being
-  refreshed as development evidence (not an approved baseline); compare before
-  treating it as reviewed. Formal visual regression remains deferred (ADR 0001).
-- Physical device/controller, shared-keyboard, real Safari/iOS and touch-feel checks
-  are separate (see `docs/verification.md`).
+- Development visual catalogue baseline has not been refreshed for the new revive/room
+  scenes in this session; compare was started but its final result is not recorded here.
+- Owner playtest and GitHub PR text update/merge are not done.
+- Physical device/controller, shared-keyboard, real Safari/iOS and touch-feel checks are
+  separate (see `docs/verification.md`).
 
 ## Verification
 
 Latest local evidence (Node `24.22.2` / npm `11.19.1`, Volta):
 
-- `e9e3a30` (clean at time of check): `npm run verify:fast` — exit 0 (56 files /
-  511 tests, log `.tmp/verify-fast-shell-clamps2.log`). Focused
-  `npx vitest run tests/unit/svg-loader.test.ts tests/unit/renderer.test.ts` — exit 0
-  (67 passed) after the shell/clamp fix.
-- `378057d`: `CI=1 PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" npm run verify`
-  — exit 0 (format/lint/typecheck clean; `maps:check` 19 rooms / 0 invalid / 44 warnings;
-  coverage 511 tests, 94.78% statements / 88.99% branches / 98.01% functions /
-  95.52% lines; `test:e2e` 147 passed; candidate capture 1 passed; `test:release` 14 passed).
-- `378057d`: `CI=1 PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" npm run test:browsers`
-  — exit 0 (9 passed across Chromium, Firefox and WebKit).
-- `378057d`: `npm run capture:visual:baseline` exit 0 and `npm run test:visual:compare`
-  exit 0 (75 scenes). Catalogue refresh is in progress for the post-`e9e3a30` shell/clamp
-  art change; compare/commit evidence must be recorded when that refresh lands.
-- Non-CI standalone caveats at `378057d`: `npm run test:coverage` hit the 30 s global
-  timeout on the golden replay; `npx vitest run --coverage --testTimeout=120000` and the
-  CI=1 `verify` coverage run passed. Non-CI `npm run test:release` failed once on
-  `fullscreen-review-clip.spec.ts` (13 passed / 1 failed); the isolated spec passed 6/6
-  and the CI=1 full release run passed 14/14. No config or test was weakened.
-- Offline single-HTML `file://` smoke passed inside `test:release`
-  (`tests/release/single.spec.ts`); manual interactive offline playtest remains NOT RUN.
+- Working tree on `feature/83-pr5-shared-revive` @ `2fcbad8` (clean, pushed): `npm run verify:fast` — exit 0
+  (57 files / 525 tests). `npm run maps:check` — exit 0 (20 rooms checked: 0 invalid,
+  46 warnings; includes expected spawn-LOS warnings for `Second Chance`).
+- `npm run test:visual:compare` — exit 1 (2026-12-19, local). Playwright completed 79 scenes in 9.5m;
+  comparison reported differences/coverage mismatch against the existing checkpoint and did not update the baseline.
+  New revive/room scenes are present in compare manifests/artifacts (`ui-revive-*`, `revive-*`,
+  `campaign-second-chance-start`) under `test-results/visual-review/`.
+- `npm run capture:visual:baseline` — exit 1 (2026-12-19, local). Captured 80/80 scenes to
+  `test-results/visual-baseline-staging/` but did **not** replace `docs/visual-catalogue/current/`
+  (`complete: false`, `runError: "Source changed during capture; this is not a single-revision catalogue."`).
+  Cause: local doc edits (`README.md`/`docs/progress.md`) happened during the run. Re-run capture on a quiet tree to publish dev evidence (not aesthetic approval).
+- Owner reported CI green for pushed commits.
 
 ## Environment
 

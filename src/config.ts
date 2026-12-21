@@ -1,3 +1,6 @@
+// Aim guide budget per player per room; hidden after this many successful shots.
+export const AIM_LINE_SHOTS = 3;
+
 // Gameplay defaults. Speeds are logical pixels per second; angles are radians.
 export const CONFIG = {
   width: 960,
@@ -26,6 +29,8 @@ export const CONFIG = {
   enemyTelegraph: 0.5,
   stickDeadzone: 0.22,
   maxProjectileContacts: 4,
+  bumperBounceLimit: 4,
+  bumperFlashTime: 0.18,
   separationEpsilon: 0.025,
   reviveHold: 1.5,
   reviveRange: 36,

@@ -166,6 +166,23 @@ describe('map validation', () => {
     expect(checked.errors.some((error) => error.includes('Unreachable floor'))).toBe(true);
   });
 
+  it('treats rubber bumpers as blocking for reachability', () => {
+    let grid = FIXTURE_GRID;
+    for (const [x, y] of [
+      [4, 5],
+      [6, 5],
+      [5, 4],
+      [5, 6],
+    ] as const) {
+      grid = replaceCell(grid, x, y, 'O');
+    }
+
+    const checked = validateMap({ grid });
+    expect(checked.ok).toBe(false);
+    expect(checked.errors).toContain('Unreachable floor at row 6, column 6.');
+    expect(checked.unreachable).toContainEqual({ x: 5, y: 5 });
+  });
+
   it('keeps reachability markers when metadata or symbol errors also exist', () => {
     let grid = FIXTURE_GRID;
     grid = replaceCell(grid, 4, 5, '#');
@@ -199,6 +216,14 @@ describe('map validation', () => {
     expect(checked.ok).toBe(false);
     expect(checked.errors).toContain('Player spawn 2 is not reachable from player spawn 1.');
     expect(checked.unreachable).toContainEqual({ x: 18, y: 9 });
+  });
+
+  it('accepts rubber bumper props as solid terrain', () => {
+    const grid = replaceCell(FIXTURE_GRID, 13, 4, 'O');
+    const checked = validateMap({ grid, expectedEnemies: 4 });
+
+    expect(checked.ok, checked.errors.join('; ')).toBe(true);
+    expect(checked.initiallyReachable).toBe(true);
   });
 
   it('rejects an enemy within three Chebyshev tiles of a player spawn', () => {
@@ -262,7 +287,7 @@ describe('map validation', () => {
     ).toBe(false);
   });
 
-  it('reports enemies sealed behind cork as warnings, not errors', () => {
+  it('rejects enemies sealed behind cork even when cork could be destroyed', () => {
     let grid = replaceCell(emptyFixtureGrid(), 5, 5, 'S');
     for (const [x, y] of [
       [4, 5],
@@ -275,10 +300,10 @@ describe('map validation', () => {
 
     const checked = validateMap({ grid });
 
-    expect(checked.ok, checked.errors.join('; ')).toBe(true);
+    expect(checked.ok).toBe(false);
     expect(checked.initiallyReachable).toBe(false);
-    expect(checked.warnings).toContain(
-      'Enemy "S" at row 6, column 6 is sealed behind cork until it is destroyed.',
+    expect(checked.errors).toContain(
+      'Enemy "S" at row 6, column 6 is unreachable without destroying cork.',
     );
   });
 });
@@ -306,6 +331,12 @@ describe('campaign maps', () => {
 
     expect(MAPS.length).toBeGreaterThan(0);
     expect(names.size).toBe(MAPS.length);
+  });
+
+  it('uses the one-hit Bruiser hint for Corner Shark', () => {
+    const hint = roomNamed('Corner Shark').hint;
+    expect(hint).toContain('Bruiser');
+    expect(hint).not.toContain('5 hits');
   });
 
   it('derives solo and co-op enemy counts from symbol case', () => {
@@ -343,6 +374,11 @@ describe('campaign maps', () => {
       expect(checked.ok, `${map.name}: ${checked.errors.join('; ')}`).toBe(true);
       expect(checked.rows).toHaveLength(MAP_INTERIOR_ROWS);
       expect(checked.rows.every((row) => row.length === MAP_INTERIOR_COLUMNS)).toBe(true);
+      expect(checked.initiallyReachable, map.name).toBe(true);
+      expect(
+        checked.errors.some((error) => error.includes('unreachable without destroying cork')),
+        map.name,
+      ).toBe(false);
     }
   });
 
@@ -375,14 +411,11 @@ describe('campaign maps', () => {
     ]);
   });
 
-  it('reports intended cork-sealed enemies as warnings on authored rooms', () => {
-    for (const name of ['Cork Keep', 'Spiral']) {
+  it('keeps every campaign enemy reachable with intact cork', () => {
+    for (const name of ['Cork Keep', 'Spiral', 'The Fortress', 'Double Bunker', 'The Gauntlet']) {
       const checked = validateMap(roomNamed(name));
       expect(checked.ok, `${name}: ${checked.errors.join('; ')}`).toBe(true);
-      expect(
-        checked.warnings.some((warning) => warning.includes('sealed behind cork')),
-        name,
-      ).toBe(true);
+      expect(checked.initiallyReachable, name).toBe(true);
     }
   });
 
@@ -404,6 +437,9 @@ describe('campaign maps', () => {
       expect(coop.corks, map.name).toHaveLength(
         Array.from(cells).filter((cell) => cell === 'C').length,
       );
+      expect(coop.bumpers, map.name).toHaveLength(
+        Array.from(cells).filter((cell) => cell === 'O').length,
+      );
 
       const solo = createWorld(index, 'solo');
       expect(solo.room, map.name).toBe(index);
@@ -411,6 +447,7 @@ describe('campaign maps', () => {
       expect(solo.enemies, map.name).toHaveLength(counts.solo);
       expect(solo.walls, map.name).toEqual(coop.walls);
       expect(solo.corks, map.name).toEqual(coop.corks);
+      expect(solo.bumpers, map.name).toEqual(coop.bumpers);
     }
   });
 });

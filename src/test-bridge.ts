@@ -491,6 +491,7 @@ function scenarioWorld(name: ScenarioName, options: ScenarioOptions): World {
         vy: 0,
         bounces: 0,
         maxBounces: 1,
+        bumperBounces: 0,
         age: 1,
         dead: false,
       });
@@ -524,15 +525,19 @@ function normalizeCommand(command: Command | undefined): Command {
     return neutralCommand();
   }
 
-  const { x, y, turn, fire, aim, alt } = command;
+  const { x, y, turn, fire, aim, alt, cancel } = command;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(turn)) {
     throw new Error('Command values must be finite numbers.');
   }
   if (aim !== undefined && !Number.isFinite(aim)) {
     throw new Error('Command aim must be a finite number.');
   }
-  if (typeof fire !== 'boolean' || (alt !== undefined && typeof alt !== 'boolean')) {
-    throw new Error('Command fire/alt must be booleans.');
+  if (
+    typeof fire !== 'boolean' ||
+    (alt !== undefined && typeof alt !== 'boolean') ||
+    (cancel !== undefined && typeof cancel !== 'boolean')
+  ) {
+    throw new Error('Command fire/alt/cancel must be booleans.');
   }
 
   return {
@@ -542,6 +547,7 @@ function normalizeCommand(command: Command | undefined): Command {
     fire,
     ...(aim === undefined ? {} : { aim }),
     ...(alt === undefined ? {} : { alt }),
+    ...(cancel === undefined ? {} : { cancel }),
   };
 }
 

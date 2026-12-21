@@ -6,7 +6,7 @@ import {
   isCoopOnlySymbol,
   type EnemyRegistry,
 } from './enemy-registry';
-import type { Cork, Wall } from './types';
+import type { Bumper, Cork, Wall } from './types';
 
 export interface GridCell {
   readonly x: number;
@@ -46,11 +46,12 @@ export const MAP_INTERIOR_COLUMNS = CONFIG.columns - 2;
 export const MAP_INTERIOR_ROWS = CONFIG.rows - 2;
 
 // Authored grids contain only the interior. # = wood; C = three-hit cork;
-// . = floor; 1/2 = player spawns. Enemy symbols come from ENEMY_REGISTRY;
-// uppercase spawns in both modes, lowercase is co-op-only. The border is
+// O = rubber bumper; . = floor; 1/2 = player spawns. Enemy symbols come from
+// ENEMY_REGISTRY; uppercase spawns in both modes, lowercase is co-op-only.
+// Every enemy must stay reachable without destroying cork. The border is
 // automatic.
 function validSymbols(registry: EnemyRegistry): string {
-  return `#C.12${allEnemySymbols(registry)}`;
+  return `#CO.12${allEnemySymbols(registry)}`;
 }
 export const MAPS: readonly MapData[] = [
   {
@@ -97,7 +98,7 @@ export const MAPS: readonly MapData[] = [
 ....#.........#...#.R.
 ....#.........#.......
 ........###...#.......
-......................
+..........O...........
 ..1..............2....
 ......................`,
   },
@@ -125,7 +126,7 @@ export const MAPS: readonly MapData[] = [
 ..R................S..
 ......................
 ...##..........##.....
-...##...CCC....##.....
+...##...C.C....##.....
 ........CBC...........
 ..S##...CCC....##..R..
 ...##..........##.....
@@ -140,7 +141,7 @@ export const MAPS: readonly MapData[] = [
     grid: `..S................R..
 ...##...##...##...##..
 ...##...##...##...##..
-......................
+..........O...........
 ..CCCC........CCCC....
 ......R......S........
 ..CCCC........CCCC....
@@ -204,7 +205,7 @@ export const MAPS: readonly MapData[] = [
     grid: `..S...R....R...L......
 ..CCCCCCCCCCCCCCCC....
 ..C..............C....
-..C..CCCCCCCCCC..C....
+..C..CCCC.CCCCC..C....
 .....#........#.......
 .....#...B.S..#.......
 .....#........#.......
@@ -220,7 +221,7 @@ export const MAPS: readonly MapData[] = [
     grid: `......................
 ..R...############....
 ......#..........#....
-..#...#...CCC....#...S
+..#...#...C.C....#...S
 ..#...#...CLC....#....
 ..#...#...CCC....#....
 ..#...#..........#....
@@ -234,7 +235,7 @@ export const MAPS: readonly MapData[] = [
     hint: 'The bunkers hold a lobber and a bruiser. Clear the roaming guards before committing to a breach.',
     expectedEnemies: 6,
     grid: `..R...S........R...S..
-..CCCCC........CCCCC..
+..CC.CC........CC.CC..
 ..C...C........C...C..
 ..C.L.C...##...C.B.C..
 ..CCCCC...##...CCCCC..
@@ -267,7 +268,7 @@ export const MAPS: readonly MapData[] = [
     expectedEnemies: 5,
     grid: `..R................B..
 ..#.....S.L.R......#..
-..#...CCCCCCCCC....#..
+..#...CCCCC.CCC....#..
 ..#...C.......C....#..
 ......C.......C.......
 ......C.......C.......
@@ -311,7 +312,7 @@ export const MAPS: readonly MapData[] = [
   },
   {
     name: 'Corner Shark',
-    hint: 'The Bruiser banks shells around corners. Watch the red line, then move! 5 hits to kill.',
+    hint: 'The Bruiser banks shells around corners. Watch the red line, then move!',
     expectedEnemies: 3,
     grid: `......................
 ..........##..........
@@ -380,9 +381,10 @@ export function addMapBorder(rows: readonly string[]): string[] {
   return [border, ...rows.map((row) => `#${row}#`), border];
 }
 
-function terrainFromRows(rows: readonly string[]): Terrain {
+export function terrainFromRows(rows: readonly string[]): Terrain {
   const walls: Wall[] = [];
   const corks: Cork[] = [];
+  const bumpers: Bumper[] = [];
 
   addMapBorder(rows).forEach((row, y) => {
     for (let x = 0; x < row.length; x += 1) {
@@ -401,11 +403,20 @@ function terrainFromRows(rows: readonly string[]): Terrain {
           hitsRemaining: 3,
           destroyed: false,
         });
+      } else if (cell === 'O') {
+        bumpers.push({
+          id: `o${String(x)},${String(y)}`,
+          x: px,
+          y: py,
+          w: CONFIG.tile,
+          h: CONFIG.tile,
+          flash: 0,
+        });
       }
     }
   });
 
-  return { walls, corks };
+  return { walls, corks, bumpers };
 }
 
 function hasBlockingErrors(errors: readonly string[]): boolean {
@@ -440,7 +451,13 @@ function reachableCells(rows: readonly string[], corkBlocks: boolean): Set<strin
     const [x, y] = next;
     const key = `${String(x)},${String(y)}`;
     const cell = rows[y]?.[x];
-    if (visited.has(key) || cell === undefined || cell === '#' || (corkBlocks && cell === 'C')) {
+    if (
+      visited.has(key) ||
+      cell === undefined ||
+      cell === '#' ||
+      cell === 'O' ||
+      (corkBlocks && cell === 'C')
+    ) {
       continue;
     }
 
@@ -581,7 +598,8 @@ export function validateMap(
     const initial = reachableCells(rows, true);
     initiallyReachable = rows.every((row, y) =>
       Array.from(row).every(
-        (cell, x) => cell === '#' || cell === 'C' || initial.has(`${String(x)},${String(y)}`),
+        (cell, x) =>
+          cell === '#' || cell === 'C' || cell === 'O' || initial.has(`${String(x)},${String(y)}`),
       ),
     );
 
@@ -591,7 +609,12 @@ export function validateMap(
     rows.forEach((row, y) => {
       for (let x = 0; x < row.length; x += 1) {
         const cell = row[x];
-        if (cell !== undefined && cell !== '#' && !cleared.has(`${String(x)},${String(y)}`)) {
+        if (
+          cell !== undefined &&
+          cell !== '#' &&
+          cell !== 'O' &&
+          !cleared.has(`${String(x)},${String(y)}`)
+        ) {
           errors.push(`Unreachable floor at row ${String(y + 1)}, column ${String(x + 1)}.`);
           unreachable.push({ x, y });
         }
@@ -607,16 +630,18 @@ export function validateMap(
       errors.push('Player spawn 2 is not reachable from player spawn 1.');
     }
 
+    for (const enemy of enemies) {
+      if (!initial.has(`${String(enemy.x)},${String(enemy.y)}`)) {
+        errors.push(
+          `Enemy "${enemy.symbol}" at row ${String(enemy.y + 1)}, column ${String(enemy.x + 1)} is unreachable without destroying cork.`,
+        );
+      }
+    }
+
     if (!hasBlockingErrors(errors)) {
       const terrain = terrainFromRows(rows);
       for (const enemy of enemies) {
         const key = `${String(enemy.x)},${String(enemy.y)}`;
-        if (!initial.has(key)) {
-          warnings.push(
-            `Enemy "${enemy.symbol}" at row ${String(enemy.y + 1)}, column ${String(enemy.x + 1)} is sealed behind cork until it is destroyed.`,
-          );
-        }
-
         for (const spawn of ['1', '2'] as const) {
           const position = spawnPositions[spawn];
           if (position === undefined) {

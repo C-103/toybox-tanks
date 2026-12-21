@@ -12,67 +12,71 @@ Live PR, CI and deployment state is authoritative on GitHub.
 
 ## Active work
 
-Issue #88 (UI/UX polish) is implemented on branch `feature/88-ui-ux-polish`
-(local code head `373e80c`; open PR #105, remote head `334abc8` with green CI).
+PR #106 is open for issue #103 (Fixes and improvements) on branch
+`feature/103-polish-consistency` (head `e3e37c5`, based on `main` at `88b564e`).
+All #103 slices are implemented locally.
 
-- Fullscreen no longer influences `compact()`: compact layout depends only on
-  touch capability/toggle. Pause adds `Exit Fullscreen` while native fullscreen
-  or immersive fallback is active. All app UI text is uppercase in CSS while
-  DOM and accessibility labels stay readable.
-- Portrait is playable without a blocking gate. Touch controls stay full-app
-  around the centered 16:9 stage; a dismissible `Best in landscape` pill replaces
-  the rotate overlay. One layout model is kept: no separate portrait control
-  dock or grid variant. E2E covers 390×844 and 720×1280.
-- `showThumb` uses balanced `translate(...)`; Mortar forces hold-fire and hides
-  the distance row; co-op touch helper is inline and reflects the touch toggle.
-- Level-list wheel scrolling is limited to `#levelList` and uses pure
-  `wheelSelectionStep` / `stepRoomSelection` helpers. Loadout chip reads
-  `Loadout: X · Y ▾`; tank cards show derived stat lines; paused same-room
-  loadout changes offer `Restart with new tanks` in both the room picker and
-  Tanks, and Tanks restarts the room immediately.
-- Visual registry renamed `touch-portrait-paused` to `touch-portrait-hint` and
-  expects a live playing portrait scene with the hint pill.
-- `docs/visual-catalogue/current/` is complete (85 scenes) at source `229d465`
-  and was refreshed after the uppercase change in `334abc8`; it is development
-  evidence, not aesthetic approval.
+- §2B: Room 17 (Corner Shark) hint now matches the one-hit rules.
+- §2C: Striker uses `mineStock: 1`; laying a mine sets `player.mines` to 0 and
+  the mine slot recharges after the active mine is gone. HUD pips and the tank
+  card match actual availability.
+- §2D: Downed co-op players show a subtle dashed 36 px revive pickup range ring.
+- §2E: Gamepad B and LT cancel a charged Mortar lob through optional
+  `Command.cancel`; `syncHoldFireMode()` is unchanged.
+- §3.2: Each player gets `AIM_LINE_SHOTS = 3` dashed aim-guide shots per room;
+  the counter resets on new world/restart, and `wallBounces === 0` still hides
+  wall-bounce previews.
+- §4: Map validation now errors when an enemy is unreachable with intact cork
+  treated as solid. Non-cork doorways were opened in Cork Keep, The Fortress,
+  Spiral, Double Bunker, and The Gauntlet. All 20 rooms are valid.
+- §5: Rubber bumper prop (`O`, SVG `prop-bumper`) reflects shells at 100%
+  without spending wall bounces, caps consecutive bumper hits, resets the
+  consecutive count on a wall bounce, blocks movement/sight, renders a brief
+  squash/flash, and is placed as a placeholder in Block Party and Crossfire
+  Alley.
 
 ## Next action
 
-Owner: push local commit `373e80c` to update PR #105, replace the empty PR body
-with `.tmp/github/pr-88.md`, and squash-merge when ready.
+Owner: push `e3e37c5` and rerun the `verify` workflow on PR #106. CI run
+50810600290 failed in `verify` because `tests/e2e/smoke.spec.ts` still expected
+two Striker mine pips; `e3e37c5` fixes that and makes terrain loading share the
+validator helper. Browser/visual checks and appearance review below still need
+scheduling or an explicit waiver.
 
 ## Open items
 
-- PR #105 has an empty body; the sandbox has no GitHub write credentials.
-- `tests/release/fullscreen-review-clip.spec.ts` has a known pre-existing
-  native-fullscreen review-toggle hit failure (`#overlay` hit, also recorded for
-  #94); the full release suite was not rerun for the later commits.
-- Manual touch/desktop playtest, physical devices/controllers, Firefox/WebKit,
-  full `npm run verify` (coverage, release, visual candidates) and build:single
-  were not run for the later commits.
-- Very short/square portrait viewports still share the compact overlay behavior
-  (controls can overlay the arena); no extra portrait breakpoint was added.
+- Local Playwright Chromium runs fail in this sandbox with
+  `GPU process isn't usable. Goodbye.`; thus the updated smoke spec, full
+  `npm run verify`, `test:browsers`, and `test:release` were not run locally on
+  `e3e37c5`.
+- The visual catalogue (`docs/visual-catalogue/current/`) was not refreshed and
+  visible changes (revive ring, aim-guide hide after three shots, bumper
+  squash/flash, gamepad cancel feel) were not reviewed in a browser.
+- Deliberate fixture change: the Cork Keep (room 4) golden replay trace in
+  `tests/fixtures/pr4-striker-replay.json` was re-baselined after opening the
+  non-cork doorway; rooms 0, 8, and 18 are unchanged.
+- Existing map warnings remain 40 (spawn line-of-sight and cork-only warnings);
+  there are no validation errors.
 
 ## Verification
 
-Local evidence on 2026-12-21:
+Local evidence on 2026-12-21 (`e3e37c5`):
 
-- Local head `373e80c`: `npm run verify:fast` — exit 0 (format, lint, typecheck,
-  unit: 59 files / 592 tests). Focused Chromium e2e (`fullscreen-menu-sizing`,
-  `menu-session`, `mobile-layout`, `menu-layout`) via
-  `.tmp/playwright.local.config.ts --workers=1` — exit 0, 94 passed.
-- `290afb2`: full Chromium e2e via temporary config — exit 0, 163 passed (6.9m).
-  Earlier focused release results are in the git history of this file and the
-  PR draft. GitHub CI `verify` on `334abc8` — success.
-- `npm run capture:visual:baseline` retry at `373e80c` failed at browser launch
-  ("Target page, context or browser has been closed"); the saved baseline was
-  unchanged. The complete catalogue refresh is `334abc8` at source `229d465`.
+- `npm run verify:fast` — exit 0 (format, lint, typecheck, unit: 60 files / 609
+  tests).
+- `npm run maps:check` — exit 0 (`20 rooms checked: 0 invalid, 40 warnings.`).
+- `npm run test:coverage` — exit 0 (60 files / 609 tests; simulation coverage
+  thresholds pass).
+- Earlier implementation evidence on `5c4b467`: `npm run build` exit 0 (hosted,
+  single-file, test, and context builds); focused unit runs covered
+  map/cork/replay, mines, revive renderer, mortar/gamepad/touch cancel,
+  aim-guide budget, and rubber bumper behavior.
+- Not run: `npm run verify`, Playwright e2e/release/visual, `test:browsers`,
+  and hardware gamepad/device checks.
 
 ## Environment
 
 Sandbox has Node `24.11.0` / npm `12.2.0` (not the Volta pins `24.22.2` /
 `11.19.1`). `PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/toybox-tanks-playwright"`.
-Headless Chromium in this sandbox needs the SwiftShader launch args; raw local
-runs used temporary configs under `.tmp/` so repository configs stayed
-unchanged. See `docs/verification.md` and `AGENTS.md` for the durable procedure
-and guardrails.
+See `docs/verification.md` and `AGENTS.md` for the durable procedure and
+guardrails.

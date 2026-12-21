@@ -1,4 +1,4 @@
-import { CONFIG } from '../config';
+import { AIM_LINE_SHOTS, CONFIG } from '../config';
 import {
   CHASSIS,
   DEFAULT_LOADOUT,
@@ -21,7 +21,7 @@ import { updateEnemy } from './enemies';
 import { record } from './feedback';
 import { ENEMY_REGISTRY, isCoopOnlySymbol } from './enemy-registry';
 import { KINDS } from './kinds';
-import { addMapBorder, MAPS, validateMap, type MapData } from './maps';
+import { addMapBorder, MAPS, terrainFromRows, validateMap, type MapData } from './maps';
 import { updatePoms } from './poms';
 import { nextRandom } from './rng';
 import type { Command, EnemyKind, Faction, Mode, SimulationEvent, Tank, World } from './types';
@@ -83,6 +83,7 @@ export function createTank(
     targetId: null,
     track: 0,
     reviveProgress: 0,
+    aimLineShots: AIM_LINE_SHOTS,
     ai: {
       mode: 'patrol',
       path: [],
@@ -105,6 +106,7 @@ export function createEmptyWorld(mode: Mode): World {
     time: 0,
     walls: [],
     corks: [],
+    bumpers: [],
     players: [],
     enemies: [],
     shells: [],
@@ -134,6 +136,11 @@ function populateWorldFromMap(
     throw new Error(`${data.name}:\n${checked.errors.join('\n')}`);
   }
 
+  const terrain = terrainFromRows(checked.rows);
+  world.walls = terrain.walls;
+  world.corks = terrain.corks;
+  world.bumpers = terrain.bumpers;
+
   addMapBorder(checked.rows).forEach((row, y) => {
     for (let x = 0; x < row.length; x += 1) {
       const cell = row[x];
@@ -144,19 +151,7 @@ function populateWorldFromMap(
       const px = x * CONFIG.tile;
       const py = CONFIG.gridY + y * CONFIG.tile;
 
-      if (cell === '#') {
-        world.walls.push({ x: px, y: py, w: CONFIG.tile, h: CONFIG.tile });
-      } else if (cell === 'C') {
-        world.corks.push({
-          id: `c${String(x)},${String(y)}`,
-          x: px,
-          y: py,
-          w: CONFIG.tile,
-          h: CONFIG.tile,
-          hitsRemaining: 3,
-          destroyed: false,
-        });
-      } else if (cell === '1' || (cell === '2' && mode === 'coop')) {
+      if (cell === '1' || (cell === '2' && mode === 'coop')) {
         const slot = cell === '1' ? 0 : 1;
         const chassis = loadout[slot];
         world.players.push(
@@ -295,10 +290,17 @@ function updateMortarGesture(
   world: World,
   player: Tank,
   fire: boolean,
+  cancel: boolean,
   dt: number,
   events?: SimulationEvent[],
 ): void {
   if (!player.alive) {
+    player.fireHeld = null;
+    player.firePrev = fire;
+    return;
+  }
+
+  if (cancel) {
     player.fireHeld = null;
     player.firePrev = fire;
     return;
@@ -378,6 +380,10 @@ export function stepWorld(
   const events: SimulationEvent[] = [];
   world.time += dt;
 
+  for (const bumper of world.bumpers) {
+    bumper.flash = Math.max(0, bumper.flash - dt);
+  }
+
   for (const tank of [...world.players, ...world.enemies]) {
     tank.cooldown = Math.max(0, tank.cooldown - dt);
     tank.bumperCooldown = Math.max(0, tank.bumperCooldown - dt);
@@ -388,6 +394,11 @@ export function stepWorld(
     }
     if (tank.faction === 'player') {
       tank.mineCooldown = Math.max(0, tank.mineCooldown - dt);
+      const spec = CHASSIS[tank.chassis ?? STRIKER.id];
+      const hasLiveMine = world.mines.some((mine) => mine.ownerId === tank.id && !mine.dead);
+      if (tank.alive && tank.mineCooldown <= 1e-8 && !hasLiveMine && tank.mines < spec.mineStock) {
+        tank.mines = spec.mineStock;
+      }
     }
   }
 
@@ -467,7 +478,7 @@ export function stepWorld(
     // Weapon firing / gesture (PR4): Striker uses press-to-shoot; Mortar uses hold-to-lob release.
     if (chassis.id === 'mortar') {
       if (!drivingMortar) {
-        updateMortarGesture(world, player, command.fire, dt, events);
+        updateMortarGesture(world, player, command.fire, command.cancel === true, dt, events);
       }
     } else {
       if (command.fire) {

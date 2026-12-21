@@ -126,6 +126,19 @@ for (const viewport of touchViewports) {
   });
 }
 
+test('all app UI text is uppercase', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__TOYBOX_TEST__ !== undefined);
+  await expect(page.locator('#overlay')).toBeVisible();
+  const transforms = await page.evaluate(() =>
+    ['#app', '#hud', '#overlay', '#dialog', '#toast'].map(
+      (selector) =>
+        getComputedStyle(document.querySelector(selector) ?? document.body).textTransform,
+    ),
+  );
+  expect(transforms).toEqual(['uppercase', 'uppercase', 'uppercase', 'uppercase', 'uppercase']);
+});
+
 for (const viewport of [
   { width: 667, height: 375 },
   { width: 844, height: 390 },
@@ -149,4 +162,38 @@ for (const viewport of [
     await settle(page);
     await expectNoScroll(page);
   });
+}
+
+for (const viewport of [
+  { width: 667, height: 375 },
+  { width: 844, height: 390 },
+  { width: 1280, height: 720 },
+]) {
+  for (const touch of [false, true]) {
+    test(`pause with Exit Fullscreen fits at ${String(viewport.width)}x${String(viewport.height)} touch=${String(touch)}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.addInitScript((hasTouch: boolean) => {
+        Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false });
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).requestFullscreen;
+        Object.defineProperty(navigator, 'maxTouchPoints', {
+          value: hasTouch ? 2 : 0,
+          configurable: true,
+        });
+      }, touch);
+      await page.goto('/');
+      await page.waitForFunction(() => window.__TOYBOX_TEST__ !== undefined);
+      await showState(page, 'paused');
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
+      await page.locator('#fullscreenBtn').click();
+      await expect(page.locator('#app')).toHaveClass(/immersive/);
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(
+        page.getByRole('button', { name: 'Exit Fullscreen', exact: true }),
+      ).toBeVisible();
+      await settle(page);
+      await expectNoScroll(page);
+    });
+  }
 }

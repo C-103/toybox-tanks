@@ -52,6 +52,9 @@ export function damage(world: World, tank: Tank, events?: SimulationEvent[]): bo
     return false;
   }
 
+  if (tank.chassis === 'mortar' && tank.fireHeld !== null) {
+    events?.push({ type: 'arc', action: 'canceled', faction: tank.faction });
+  }
   tank.hp = 0;
   tank.alive = false;
   tank.hurt = 0.25;
@@ -204,6 +207,7 @@ export function explodeBlast(world: World, blast: BlastSource, events?: Simulati
     cork.destroyed = cork.hitsRemaining === 0;
     if (cork.destroyed) {
       addDecal(world, cork.x + cork.w / 2, cork.y + cork.h / 2, 'cork-crumbs', 1);
+      events?.push({ type: 'terrain', kind: 'corkBreak' });
     }
   }
 
@@ -265,11 +269,19 @@ export function updateMines(world: World, dt: number, events?: SimulationEvent[]
 
     // Fuse counts from lay, even while arming. Expiry detonates immediately (old behavior).
     if ((mine.state === 'arming' || mine.state === 'armed') && mine.fuseLeft !== null) {
+      const fuseBefore = mine.fuseLeft;
       mine.fuseLeft = Math.max(0, mine.fuseLeft - dt);
       if (mine.fuseLeft <= 0) {
         mine.fuseLeft = null;
         boom(world, mine, events);
         continue;
+      }
+      if (mine.fuseLeft <= MINE.warn) {
+        const beforeTick = Math.ceil(fuseBefore / MINE.warnTick - 1e-6);
+        const afterTick = Math.ceil(mine.fuseLeft / MINE.warnTick - 1e-6);
+        if (beforeTick > afterTick) {
+          events?.push({ type: 'mine', action: 'warning', faction: mine.faction });
+        }
       }
     }
 
@@ -585,7 +597,7 @@ function shellBumperContact(
   hit.bumper.flash = CONFIG.bumperFlashTime;
   shell.x += hit.nx * CONFIG.separationEpsilon;
   shell.y += hit.ny * CONFIG.separationEpsilon;
-  events?.push({ type: 'terrain', kind: 'bounce' });
+  events?.push({ type: 'terrain', kind: 'bumper' });
   return true;
 }
 
@@ -609,6 +621,7 @@ function shellTerrainContact(
     hit.cork.destroyed = hit.cork.hitsRemaining === 0;
     if (hit.cork.destroyed) {
       addDecal(world, hit.cork.x + hit.cork.w / 2, hit.cork.y + hit.cork.h / 2, 'cork-crumbs', 1);
+      events?.push({ type: 'terrain', kind: 'corkBreak' });
     }
   }
   return false;

@@ -158,6 +158,9 @@ function updateSentry(world: World, enemy: Tank, dt: number, events?: Simulation
   const canFire = (): boolean =>
     hasLOS(world, enemy, target) && !allyBlocksShot(world, enemy, target);
   if (enemy.cooldown <= 0 && Math.abs(angleDelta(enemy.angle, aim)) < 0.09 && canFire()) {
+    if (enemy.charge <= 1e-8) {
+      events?.push({ type: 'enemy-telegraph', id: enemy.id });
+    }
     enemy.charge += dt;
 
     if (enemy.charge >= CONFIG.enemyTelegraph) {
@@ -204,6 +207,9 @@ function updateRoamer(world: World, enemy: Tank, dt: number, events?: Simulation
     const canFire = (): boolean =>
       hasLOS(world, enemy, target) && !allyBlocksShot(world, enemy, target);
     if (enemy.cooldown <= 0 && Math.abs(angleDelta(enemy.angle, aim)) < 0.12 && canFire()) {
+      if (enemy.charge <= 1e-8) {
+        events?.push({ type: 'enemy-telegraph', id: enemy.id });
+      }
       enemy.charge += dt;
       if (enemy.charge >= spec.tele) {
         if (canFire()) {
@@ -302,6 +308,7 @@ function updateBruiser(world: World, enemy: Tank, dt: number, events?: Simulatio
         enemy.ai.plan = { solution: bank, time: spec.teleBank };
         enemy.charge = 0;
         enemy.angle = bank.angle;
+        events?.push({ type: 'enemy-telegraph', id: enemy.id });
         return;
       }
     }
@@ -315,6 +322,9 @@ function updateBruiser(world: World, enemy: Tank, dt: number, events?: Simulatio
       const canFireDirect = (): boolean =>
         hasLOS(world, enemy, directTarget) && !allyBlocksShot(world, enemy, directTarget);
       if (enemy.cooldown <= 0 && Math.abs(angleDelta(enemy.angle, aim)) < 0.12 && canFireDirect()) {
+        if (enemy.charge <= 1e-8) {
+          events?.push({ type: 'enemy-telegraph', id: enemy.id });
+        }
         enemy.charge += dt;
         if (enemy.charge >= spec.tele) {
           if (canFireDirect() && shoot(world, enemy, events)) {
@@ -358,7 +368,7 @@ function updateBruiser(world: World, enemy: Tank, dt: number, events?: Simulatio
   }
 }
 
-function updateLobber(world: World, enemy: Tank, dt: number): void {
+function updateLobber(world: World, enemy: Tank, dt: number, events?: SimulationEvent[]): void {
   const spec = KINDS.lobber;
   const target = world.players
     .filter(
@@ -425,17 +435,20 @@ function updateLobber(world: World, enemy: Tank, dt: number): void {
   enemy.ai.mode = 'chase';
 
   if (enemy.cooldown <= 0 && Math.abs(angleDelta(enemy.angle, aim)) < 0.3) {
+    if (enemy.charge <= 1e-8) {
+      events?.push({ type: 'enemy-telegraph', id: enemy.id });
+    }
     enemy.charge += dt;
     if (enemy.charge >= spec.tele) {
       enemy.charge = 0;
-      spawnPom(world, enemy, target);
+      spawnPom(world, enemy, target, events);
     }
   } else {
     enemy.charge = 0;
   }
 }
 
-function updatePrankster(world: World, enemy: Tank, dt: number): void {
+function updatePrankster(world: World, enemy: Tank, dt: number, events?: SimulationEvent[]): void {
   const spec = KINDS.prankster;
   enemy.mineCooldown = Math.max(0, enemy.mineCooldown - dt);
 
@@ -487,7 +500,7 @@ function updatePrankster(world: World, enemy: Tank, dt: number): void {
     ) &&
     world.mines.every((mine) => mine.dead || Math.hypot(mine.x - enemy.x, mine.y - enemy.y) > 55)
   ) {
-    const mine = layMine(world, enemy, enemy.x, enemy.y, { fuseLeft: null, armLeft: 0.4 });
+    const mine = layMine(world, enemy, enemy.x, enemy.y, { fuseLeft: null, armLeft: 0.4 }, events);
     if (mine !== null) {
       enemy.mineCooldown = seen ? spec.mineCdSeen : spec.mineCd;
     }
@@ -526,8 +539,8 @@ export function updateEnemy(
     return;
   }
   if (kind === 'lobber') {
-    updateLobber(world, enemy, dt);
+    updateLobber(world, enemy, dt, events);
     return;
   }
-  updatePrankster(world, enemy, dt);
+  updatePrankster(world, enemy, dt, events);
 }

@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('native Chromium touch drives and aims both floating zones, hold-fires, then taps once', async ({
+test('native Chromium touch drives and aims both floating zones, hold-fires, then taps once @smoke', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -217,12 +217,14 @@ test('secondary touch button lays a mine and detonates it on the next press', as
 test('portrait stays playable with a dismissible landscape hint', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 440, height: 900 });
   await page.goto('/');
+  const hint = page.locator('#rotateHint');
+  await expect(hint).toBeHidden();
   await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await expect(hint).toBeHidden();
   await page.getByRole('button', { name: /Roll out!/ }).click();
   await ticks(page);
-  await page.setViewportSize({ width: 440, height: 900 });
-  const hint = page.locator('#rotateHint');
   await expect(hint).toBeVisible();
   await expect(hint).toContainText('Best in landscape');
   await expect(page.locator('#touchControls')).toBeVisible();
@@ -273,6 +275,16 @@ test('portrait stays playable with a dismissible landscape hint', async ({ page 
   await expect(hint).toBeHidden();
   await page.setViewportSize({ width: 440, height: 900 });
   await expect(hint).toBeHidden();
+
+  // Dismissal survives a reload through touch settings storage.
+  await page.reload();
+  await page.waitForFunction(() => window.__TOYBOX_TEST__ !== undefined);
+  await page.setViewportSize({ width: 440, height: 900 });
+  await expect(page.locator('#rotateHint')).toBeHidden();
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await page.getByRole('button', { name: /Roll out!/ }).click();
+  await ticks(page);
+  await expect(page.locator('#rotateHint')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -389,12 +401,10 @@ test('blur, orientation and fullscreen changes clear held zones and the mine but
   const fullscreenEnabled = await page.evaluate(() => document.fullscreenEnabled);
   test.skip(!fullscreenEnabled, 'Real Fullscreen API is unavailable in this browser environment.');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
   await page.locator('#fullscreenBtn').click();
   await expect
     .poll(async () => page.evaluate(() => document.fullscreenElement?.id ?? ''))
     .toBe('app');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.locator('#overlay')).toBeHidden();
   await page.keyboard.press('r');
@@ -562,7 +572,7 @@ test('co-op touch helper is inline and follows the touch toggle', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('pause menu Exit Fullscreen exits real fullscreen', async ({ page }) => {
+test('pause menu fullscreen item exits real fullscreen', async ({ page }) => {
   await page.goto('/');
   const fullscreenEnabled = await page.evaluate(() => document.fullscreenEnabled);
   test.skip(!fullscreenEnabled, 'Real Fullscreen API is unavailable in this browser environment.');
@@ -570,20 +580,18 @@ test('pause menu Exit Fullscreen exits real fullscreen', async ({ page }) => {
   await page.getByRole('button', { name: /Roll out!/ }).click();
   await expect(page.locator('#overlay')).toBeHidden();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pause', exact: true })).toBeVisible();
   await page.locator('#fullscreenBtn').click();
   await expect
     .poll(async () => page.evaluate(() => document.fullscreenElement?.id ?? ''))
     .toBe('app');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Pause', exact: true })).toBeVisible();
   const exit = page.getByRole('button', { name: 'Exit Fullscreen', exact: true });
   await expect(exit).toBeVisible();
   await exit.click();
   await expect
     .poll(async () => page.evaluate(() => document.fullscreenElement === null))
     .toBe(true);
-  await expect(page.getByRole('button', { name: 'Exit Fullscreen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pause', exact: true })).toBeVisible();
 });
 
@@ -661,6 +669,43 @@ test('Decoy hides the mine button and all weapon readouts', async ({ page }) => 
   await expect(page.locator('#minePips1')).toBeHidden();
   await expect(page.locator('#cooldown1')).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('pre-launch co-op screens show the touch helper and reuse it from Options', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Co-op 2 players', exact: true }).click();
+  await expect(page.locator('.level-select__helper')).toHaveText('P1: Touch · P2: Gamepad 1');
+  await page.getByRole('button', { name: 'Loadout: Striker · Striker', exact: true }).click();
+  await expect(page.locator('.tanks-select__helper')).toHaveText('P1: Touch · P2: Gamepad 1');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.locator('.level-select__helper')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
+  await expect(page.locator('.level-select__helper')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('hold-fire distance slider keeps slider keys local and lets Up/Down leave', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  const distance = page.locator('#holdFireDistance');
+  await expect(distance).toBeVisible();
+  const before = Number(await distance.inputValue());
+  await distance.focus();
+  await distance.press('ArrowLeft');
+  expect(Number(await distance.inputValue())).toBeCloseTo(before - 0.05, 5);
+  await expect(distance).toBeFocused();
+  await distance.press('ArrowRight');
+  expect(Number(await distance.inputValue())).toBeCloseTo(before, 5);
+  await expect(distance).toBeFocused();
+  await distance.press('ArrowUp');
+  await expect(distance).not.toBeFocused();
 });
 
 test('Striker keeps the mine button and the hold-fire setting', async ({ page }) => {

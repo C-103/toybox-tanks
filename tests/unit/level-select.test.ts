@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  fallbackMapName,
   levelSelectMarkup,
   validRoomOrFirst,
   type LevelSelectOptions,
 } from '../../src/presentation/level-select';
+import { ENEMY_REGISTRY } from '../../src/sim/enemy-registry';
 import {
   enemyCounts,
   HORDES,
@@ -50,21 +52,40 @@ describe('level select markup', () => {
       expect(html).toContain(`data-room="${String(index)}"`);
       expect(html).toContain(map.name);
     }
-    expect(html).toContain('2 PLAYER CO-OP');
-    expect(html).toContain('Mission 01: First Bounce');
+    expect(html).toContain('2 player co-op');
+    expect(html).toContain('Room 01: First Bounce');
     expect(html).toContain('data-action="launch"');
+    expect(html).not.toContain('data-action="level-page');
+    const footerStart = html.indexOf('level-select__footer');
+    expect(footerStart).toBeGreaterThan(html.indexOf('levelList'));
+    expect(html.slice(footerStart)).toContain('data-action="back-modes"');
   });
 
-  it('shows the loadout chip and preview line when supplied', () => {
-    const html = markup({ tanksLabel: 'Loadout: Striker · Mortar' });
+  it('shows the loadout chip and preview line with chassis silhouettes when supplied', () => {
+    const html = markup({
+      tanksLabel: 'Loadout: Striker · Mortar',
+      loadout: ['striker', 'mortar'],
+    });
     expect(html).toContain(
-      '<button type="button" class="wood-btn wood-btn-small level-select__tanks" data-action="tanks">Loadout: Striker · Mortar <span class="level-select__tanks-caret" aria-hidden="true">▾</span></button>',
+      'class="wood-btn wood-btn-small level-select__tanks" data-action="tanks"',
     );
-    expect(html).toContain('<small>Loadout: Striker · Mortar</small>');
+    expect(html).toContain('Loadout: Striker · Mortar');
+    expect(html).toContain('class="level-select__tanks-icons"');
+    expect(html).toContain('class="level-preview__loadout"');
+    expect(html.match(/class="chassis-icon"/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(html).toContain('fill="var(--blue)"');
+    expect(html).toContain('fill="var(--orange)"');
 
     const without = markup();
     expect(without).not.toContain('data-action="tanks"');
     expect(without).not.toContain('Loadout:');
+  });
+
+  it('renders the co-op helper line when supplied and omits it otherwise', () => {
+    expect(markup({ helperText: 'P1: Touch · P2: Gamepad 1' })).toContain(
+      '<p class="level-select__helper">P1: Touch · P2: Gamepad 1</p>',
+    );
+    expect(markup()).not.toContain('level-select__helper');
   });
 
   it('uses the supplied launch label for paused loadout restarts', () => {
@@ -77,13 +98,13 @@ describe('level select markup', () => {
   it('marks only the chosen row selected and clamps an out-of-range room', () => {
     const html = markup({ mode: 'solo', selectedRoom: 4 });
 
-    expect(html).toContain('1 PLAYER');
-    expect(html).toContain(`Mission 05: ${MAPS[4]?.name ?? ''}`);
+    expect(html).toContain('1 player');
+    expect(html).toContain(`Room 05: ${MAPS[4]?.name ?? ''}`);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain('data-room="4" aria-pressed="true"');
 
     const clamped = markup({ mode: 'solo', selectedRoom: 99 });
-    expect(clamped).toContain(`Mission ${String(MAPS.length).padStart(2, '0')}: ${lastMap().name}`);
+    expect(clamped).toContain(`Room ${String(MAPS.length).padStart(2, '0')}: ${lastMap().name}`);
   });
 
   it('shows the mode-correct enemy count for every room and the preview', () => {
@@ -192,12 +213,12 @@ describe('level select markup', () => {
       selectedRoom: 1,
     });
     expect(html.match(/data-action="level"/g)).toHaveLength(HORDES.length);
-    expect(html).toContain('HORDE · 2 PLAYER CO-OP');
+    expect(html).toContain('Horde · 2 player co-op');
     expect(html).toContain('Arena 02: Cork Ring');
     expect(html).toContain('Horde co-op');
     expect(html).toContain('2 gates · endless waves');
     expect(html).toContain('aria-label="Horde arenas"');
-    expect(html).not.toContain('Mission 01');
+    expect(html).not.toContain('Room 01');
     expect(rowMarkup(html, 1)).toContain('2 gates');
 
     const solo = markup({
@@ -206,7 +227,7 @@ describe('level select markup', () => {
       runKind: 'horde',
       mode: 'solo',
     });
-    expect(solo).toContain('HORDE · 1 PLAYER');
+    expect(solo).toContain('Horde · 1 player');
     expect(solo).toContain('Horde solo');
 
     const broken = HORDES.map((arena, index) =>
@@ -221,6 +242,31 @@ describe('level select markup', () => {
     });
     expect(rowMarkup(invalid, 0)).toContain('disabled');
     expect(invalid).toContain('Map error:');
+  });
+
+  it('shows the enemy legend in horde previews and not in campaign previews', () => {
+    const horde = markup({
+      maps: HORDES,
+      checks: validateHordes(HORDES),
+      runKind: 'horde',
+      selectedRoom: 0,
+    });
+    expect(horde).toContain('class="level-preview__legend"');
+    expect(horde.match(/class="level-preview__legend-item"/g)).toHaveLength(ENEMY_REGISTRY.length);
+    for (const entry of ENEMY_REGISTRY) {
+      expect(horde).toContain(`data-kind="${entry.kind}"`);
+      expect(horde).toContain(entry.name);
+    }
+    expect(horde).toContain('enemy-icon');
+
+    expect(markup()).not.toContain('level-preview__legend');
+  });
+
+  it('names unnamed fallbacks as Room for campaign and Arena for horde', () => {
+    expect(fallbackMapName('campaign', 0)).toBe('Room 1');
+    expect(fallbackMapName('campaign', 4)).toBe('Room 5');
+    expect(fallbackMapName('horde', 0)).toBe('Arena 1');
+    expect(fallbackMapName('horde', 2)).toBe('Arena 3');
   });
 
   it('escapes authored names and hints before inserting them into the markup', () => {

@@ -6,8 +6,7 @@ import {
   exitFullscreenCapture,
 } from '../visual/catalogue-fullscreen';
 import { configureMobileCapture, verifyMobileCapture } from '../visual/catalogue-mobile';
-import { captureScene } from '../visual/catalogue-page';
-import { captureScenes, imageKinds, pendingRecords } from '../visual/catalogue-support';
+import { captureScenes } from '../visual/catalogue-support';
 
 async function sampledPlayer(page: Page) {
   return page.evaluate(() => {
@@ -19,26 +18,16 @@ async function sampledPlayer(page: Page) {
   });
 }
 
-function menuScene(scene: { readonly scenario: string }): boolean {
+function overlayScene(scene: { readonly scenario: string }): boolean {
   return (
-    scene.scenario === 'menu' || scene.scenario === 'level-select' || scene.scenario === 'options'
+    scene.scenario === 'menu' ||
+    scene.scenario === 'level-select' ||
+    scene.scenario === 'options' ||
+    scene.scenario === 'paused'
   );
 }
 
 for (const scene of captureScenes().filter((entry) => entry.fullscreen === true)) {
-  test(`real fullscreen capture: ${scene.id}`, async ({ context }) => {
-    const record = pendingRecords().find((entry) => entry.scene.id === scene.id);
-    if (record === undefined) throw new Error('Fullscreen scene missing');
-    const views: string[] = [];
-    await captureScene(context, record, (kind) => {
-      views.push(kind);
-      return Promise.resolve();
-    });
-    expect(views).toEqual(imageKinds(scene));
-    expect(record.state?.state).toBe(menuScene(scene) ? 'menu' : 'playing');
-    expect(record.state?.ticks).toBe(0);
-  });
-
   test(`fullscreen exit restores layout and clears held keyboard input: ${scene.id}`, async ({
     page,
   }) => {
@@ -58,7 +47,7 @@ for (const scene of captureScenes().filter((entry) => entry.fullscreen === true)
     await verifyMobileCapture(page, scene);
     const windowed = await page.locator('#game').boundingBox();
     if (windowed === null) throw new Error('Windowed arena missing');
-    if (menuScene(scene)) {
+    if (overlayScene(scene)) {
       await expect(page.locator('#overlay')).toBeVisible();
       await expect(page.locator('#fullscreenBtn')).toBeVisible();
       await enterFullscreenCapture(page, scene);

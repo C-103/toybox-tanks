@@ -224,7 +224,9 @@ test.describe('synthetic gamepad adapter', () => {
     await expect(page.locator('#hudP1')).not.toHaveAttribute('data-device', /Pad 1/);
   });
 
-  test('navigates menus, confirms rooms, and backs out with a synthetic pad', async ({ page }) => {
+  test('navigates menus, confirms rooms, and backs out with a synthetic pad @smoke', async ({
+    page,
+  }) => {
     await installSyntheticPad(page);
     await page.goto('/');
     await page.waitForFunction(() => window.__TOYBOX_TEST__ !== undefined);
@@ -254,6 +256,9 @@ test.describe('synthetic gamepad adapter', () => {
     await expect(sound).toBeFocused();
 
     await tapPadAxis(page, 1, 0.8);
+    await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
+
+    await tapPadAxis(page, 1, 0.8);
     await expect(solo).toBeFocused();
 
     await tapPadButton(page, 0);
@@ -281,7 +286,7 @@ test.describe('synthetic gamepad adapter', () => {
     // live run asks first; Cancel is the safe default focus.
     await tapPadButton(page, 9);
     await expect(page.locator('#dialogTitle')).toContainText('Pause');
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 6; step += 1) {
       await tapPadButton(page, 13);
     }
     await expect(page.getByRole('button', { name: 'Main menu', exact: true })).toBeFocused();

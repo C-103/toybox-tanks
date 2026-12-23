@@ -180,20 +180,20 @@ test.describe('Toybox Tanks smoke', () => {
     await expect(page.locator('#dialog')).toHaveClass(/level-select/);
     await expect(page.getByRole('button', { name: /Roll out!/ })).toBeVisible();
     await expect(page.locator('#hud')).toHaveAttribute('data-mode', 'solo');
+    const silhouetteFill = await page
+      .locator('.level-select__tanks-icons .chassis-icon rect')
+      .first()
+      .evaluate((element) => getComputedStyle(element).fill);
+    expect(silhouetteFill).toBe('rgb(74, 144, 217)');
 
     const targetIndex = MAPS.findIndex((map) => map.name === 'Cork Keep');
     const stage = String(targetIndex + 1).padStart(2, '0');
-    const targetRow = page.getByRole('button', { name: `Stage ${stage}: Cork Keep` });
-    const nextRooms = page.getByRole('button', { name: 'Next rooms' });
-    for (let pages = 0; !(await targetRow.isVisible()); pages += 1) {
-      expect(pages, 'paging did not reach the target room').toBeLessThan(MAPS.length);
-      await expect(nextRooms).toBeEnabled();
-      await nextRooms.click();
-    }
+    const targetRow = page.getByRole('button', { name: `Room ${stage}: Cork Keep` });
+    await targetRow.scrollIntoViewIfNeeded();
     await targetRow.click();
     await expect(page.locator('#roomName')).toHaveText('Cork Keep');
     await expect(page.locator('#roomInfo')).toContainText(
-      `Stage ${String(targetIndex + 1)} / ${String(MAPS.length)}`,
+      `Room ${String(targetIndex + 1)} / ${String(MAPS.length)}`,
     );
 
     await page.getByRole('button', { name: /Roll out!/ }).click();
@@ -205,6 +205,28 @@ test.describe('Toybox Tanks smoke', () => {
       `Room ${String(targetIndex + 1)} / ${String(MAPS.length)}`,
     );
     await expect(page.locator('#roomEnemies')).toContainText(/enemies? left/);
+
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('Horde Solo opens the arena picker and launches an endless run @smoke', async ({ page }) => {
+    const errors = collectErrors(page);
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Horde Solo', exact: true }).click();
+    await expect(page.getByTestId('dialog')).toHaveClass(/level-select/);
+    await expect(page.getByTestId('hud')).toHaveAttribute('data-run-kind', 'horde');
+    await expect(page.getByTestId('hud')).toHaveAttribute('data-mode', 'solo');
+    await expect(page.getByTestId('room-info')).toHaveText(/^Arena 1 \/ \d+$/);
+    await expect(page.getByTestId('room-enemies')).toContainText(/gates? · endless waves$/);
+
+    await page.getByRole('button', { name: /Roll out!/ }).click();
+    await expect(page.getByTestId('overlay')).toBeHidden();
+    await expect(page.getByTestId('hud')).toHaveAttribute('data-run-kind', 'horde');
+    await expect(page.getByTestId('hud')).toHaveAttribute('data-mode', 'solo');
+    await expect(page.getByTestId('room-name')).toHaveText(/^Wave \d+$/);
+    await expect(page.getByTestId('room-enemies')).toHaveText(/^\d+ alive · \d+ queued$/);
+    await expect(page.getByTestId('horde-banner')).toBeVisible();
 
     expect(errors, errors.join('\n')).toEqual([]);
   });
@@ -243,10 +265,11 @@ test.describe('Toybox Tanks smoke', () => {
     const hordeCoop = page.getByRole('button', { name: 'Horde Co-op', exact: true });
     const options = page.getByRole('button', { name: 'Options', exact: true });
     const sound = page.getByRole('button', { name: 'Sound on', exact: true });
+    const fullscreen = page.getByRole('button', { name: 'Fullscreen', exact: true });
 
     await expect(solo).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(sound).toBeFocused();
+    await expect(fullscreen).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(solo).toBeFocused();
 
@@ -260,6 +283,9 @@ test.describe('Toybox Tanks smoke', () => {
     await expect(options).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(sound).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(fullscreen).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     await expect(options).toBeFocused();
 
@@ -284,19 +310,26 @@ test.describe('Toybox Tanks smoke', () => {
     await expect(optionMusic).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#dialogTitle')).toContainText('TOYBOX');
-    await expect(solo).toBeFocused();
+    await expect(options).toBeFocused();
 
     await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(solo).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(coop).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#dialog')).toHaveClass(/level-select/);
     await page.keyboard.press('Escape');
     await expect(page.locator('#dialogTitle')).toContainText('TOYBOX');
-    await expect(solo).toBeFocused();
+    await expect(coop).toBeFocused();
 
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
-  test('level list preview and keyboard paging keep the selection in view', async ({ page }) => {
+  test('level list scrolls natively, keeps the selection in view, and pages by keyboard', async ({
+    page,
+  }) => {
     const errors = collectErrors(page);
 
     await page.goto('/');
@@ -304,9 +337,9 @@ test.describe('Toybox Tanks smoke', () => {
     await expect(page.locator('#dialog')).toHaveClass(/level-select/);
     await expect(page.locator('.lrow--selected')).toHaveAttribute('data-room', '0');
     await expect(page.locator('#levelCounter')).toContainText(`1 / ${String(MAPS.length)}`);
-    await expect(page.getByRole('button', { name: 'Previous rooms' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Next rooms' })).toBeEnabled();
-    await expect(page.locator('.lprev')).toContainText('Mission 01: First Bounce');
+    await expect(page.getByRole('button', { name: 'Previous rooms' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Next rooms' })).toHaveCount(0);
+    await expect(page.locator('.lprev')).toContainText('Room 01: First Bounce');
 
     const layout = await page.evaluate(() => {
       const dialog = document.querySelector('#dialog');
@@ -315,37 +348,44 @@ test.describe('Toybox Tanks smoke', () => {
         throw new Error('Level select layout missing');
       }
       const rows = [...list.querySelectorAll<HTMLElement>('.lrow')];
+      const listRect = list.getBoundingClientRect();
+      const visibleRows = rows.filter((row) => {
+        const rect = row.getBoundingClientRect();
+        return rect.top >= listRect.top - 1 && rect.bottom <= listRect.bottom + 1;
+      }).length;
       return {
         dialogFits: dialog.scrollHeight <= dialog.clientHeight + 1,
-        listFits: list.scrollHeight <= list.clientHeight + 1,
-        visibleRows: rows.filter((row) => row.offsetParent !== null).length,
+        scrollable: list.scrollHeight > list.clientHeight,
+        visibleRows,
         totalRows: rows.length,
       };
     });
     expect(layout.dialogFits).toBe(true);
-    expect(layout.listFits).toBe(true);
+    expect(layout.scrollable).toBe(true);
     expect(layout.visibleRows).toBeGreaterThan(0);
     expect(layout.visibleRows).toBeLessThan(layout.totalRows);
 
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('.lrow--selected')).toHaveAttribute('data-room', '1');
     await expect(page.locator('#levelCounter')).toContainText(`2 / ${String(MAPS.length)}`);
-    await expect(page.locator('.lprev')).toContainText('Mission 02: The Courtyard');
+    await expect(page.locator('.lprev')).toContainText('Room 02: The Courtyard');
 
-    await page.locator('.lprev').hover();
-    await page.mouse.wheel(0, 120);
-    await expect(page.locator('.lrow--selected')).toHaveAttribute('data-room', '1');
     await page.locator('#levelList').hover();
+    const scrollBefore = await page.locator('#levelList').evaluate((el) => el.scrollTop);
     await page.mouse.wheel(0, 120);
-    await expect(page.locator('.lrow--selected')).toHaveAttribute('data-room', '2');
-    await expect(page.locator('#levelCounter')).toContainText(`3 / ${String(MAPS.length)}`);
-    await page.mouse.wheel(0, -120);
+    await expect
+      .poll(async () => page.locator('#levelList').evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(scrollBefore);
     await expect(page.locator('.lrow--selected')).toHaveAttribute('data-room', '1');
+    await page.mouse.wheel(0, -240);
+    await expect
+      .poll(async () => page.locator('#levelList').evaluate((el) => el.scrollTop))
+      .toBe(0);
 
     await page.keyboard.press('ArrowRight');
     const pagedRoom = Number(await page.locator('.lrow--selected').getAttribute('data-room'));
     expect(pagedRoom).toBe(Math.min(1 + layout.visibleRows, MAPS.length - 1));
-    await expect(page.locator('.lrow--selected')).toBeVisible();
+    await expect(page.locator('.lrow--selected')).toBeInViewport();
 
     await page.keyboard.press('ArrowLeft');
     const returnedRoom = Math.max(pagedRoom - layout.visibleRows, 0);
@@ -353,7 +393,7 @@ test.describe('Toybox Tanks smoke', () => {
       'data-room',
       String(returnedRoom),
     );
-    await expect(page.locator('.lrow--selected')).toBeVisible();
+    await expect(page.locator('.lrow--selected')).toBeInViewport();
 
     // Enter activates the focused room row, which selects it and moves focus to
     // the explicit launch control. A second Enter launches; browsing never does.
@@ -368,7 +408,51 @@ test.describe('Toybox Tanks smoke', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
-  test('level list window reaches the last room and Escape returns to the title', async ({
+  test('Tab focus on the level list scrolls the focused row into view', async ({ page }) => {
+    const errors = collectErrors(page);
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Solo', exact: true }).click();
+    await expect(page.locator('#dialog')).toHaveClass(/level-select/);
+    const visibleRows = await page.evaluate(() => {
+      const list = document.querySelector('#levelList');
+      if (list === null) throw new Error('Level list missing');
+      const listRect = list.getBoundingClientRect();
+      return [...list.querySelectorAll<HTMLElement>('.lrow')].filter((row) => {
+        const rect = row.getBoundingClientRect();
+        return rect.top >= listRect.top - 1 && rect.bottom <= listRect.bottom + 1;
+      }).length;
+    });
+    expect(visibleRows).toBeGreaterThan(0);
+    await page.locator('.lrow--selected').focus();
+    expect(await page.locator('#levelList').evaluate((el) => el.scrollTop)).toBe(0);
+
+    for (let index = 0; index < visibleRows; index += 1) {
+      await page.keyboard.press('Tab');
+    }
+
+    const focused = await page.evaluate(() => {
+      const list = document.querySelector('#levelList');
+      const active = document.activeElement;
+      if (list === null || !(active instanceof HTMLElement)) {
+        throw new Error('Missing focused level row');
+      }
+      const listRect = list.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      return {
+        room: active.dataset.room ?? '',
+        inView: rect.top >= listRect.top - 1 && rect.bottom <= listRect.bottom + 1,
+        scrollTop: list.scrollTop,
+      };
+    });
+    expect(focused.room).toBe(String(visibleRows));
+    expect(focused.inView).toBe(true);
+    expect(focused.scrollTop).toBeGreaterThan(0);
+
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('level list reaches the last room and Escape returns focus to the title trigger', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -382,18 +466,17 @@ test.describe('Toybox Tanks smoke', () => {
       'data-room',
       String(MAPS.length - 1),
     );
-    await expect(page.locator('.lrow--selected')).toBeVisible();
+    await expect(page.locator('.lrow--selected')).toBeInViewport();
     await expect(page.locator('#levelCounter')).toContainText(
       `${String(MAPS.length)} / ${String(MAPS.length)}`,
     );
-    await expect(page.getByRole('button', { name: 'Next rooms' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Previous rooms' })).toBeEnabled();
     await expect(page.locator('.lprev')).toContainText(
-      `Mission ${String(MAPS.length).padStart(2, '0')}: ${MAPS[MAPS.length - 1]?.name ?? ''}`,
+      `Room ${String(MAPS.length).padStart(2, '0')}: ${MAPS[MAPS.length - 1]?.name ?? ''}`,
     );
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#dialogTitle')).toContainText('TOYBOX');
+    await expect(page.getByRole('button', { name: 'Solo', exact: true })).toBeFocused();
 
     expect(errors, errors.join('\n')).toEqual([]);
   });
@@ -412,7 +495,7 @@ test.describe('Toybox Tanks smoke', () => {
     await expect(page.locator('#dialog')).toHaveClass(/level-select/);
     await expect(page.getByRole('button', { name: /Roll out!/ })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Stage 02: The Courtyard' }).click();
+    await page.getByRole('button', { name: 'Room 02: The Courtyard' }).click();
     await page.getByRole('button', { name: /Roll out!/ }).click();
     await expect(page.getByRole('heading', { name: 'Switch rooms?', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Switch room', exact: true }).click();

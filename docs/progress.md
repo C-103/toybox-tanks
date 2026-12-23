@@ -12,62 +12,109 @@ Live PR, CI and deployment state is authoritative on GitHub.
 
 ## Active work
 
-Branch `feat/50-campaign-and-horde-maps`: expanded campaign and horde map sets.
+Branch `feat/121-ux-improvements`: issue #121 UX improvements.
 
-- `src/sim/map-data.ts` holds the authored plain-data grids; `src/sim/maps.ts`
-  re-exports them and keeps validation, reachability markers, and placement rules
-  unchanged after review against current mechanics (bumpers are solid, cork
-  reachability keeps intact cork, spawn safety and horde gate checks fit).
-- Campaign rooms are ordered by enemy/terrain pressure, retain or enhance the
-  prior rooms, and add new rooms. Every campaign room includes an open sentry so
-  a solo Decoy can bait ricochets or friendly fire, and every room after the
-  opening room includes a co-op-only lowercase reinforcement. Horde arenas keep
-  the original format with new gate layouts.
-- Updated map, level-select, test-bridge, horde, and smoke assertions; regenerated
-  `tests/fixtures/pr4-striker-replay.json`; added solo start scenes beside co-op
-  start scenes for every campaign room and horde arena in
-  `tests/visual/catalogue-support.ts`.
-- Refreshed `docs/visual-catalogue/current/` with the development baseline capture
-  covering every campaign and horde scene in solo and co-op.
+- Fullscreen is now an item in the top-most title and pause menus, with in-place
+  `Fullscreen` / `Exit Fullscreen` / disabled `Fullscreen unavailable` labels; the
+  Options fullscreen row and separate pause exit button are removed.
+- Level select uses a native scrollable room/arena list (wheel, swipe, Up/Down,
+  Left/Right page steps); pager buttons and hidden-row windowing are removed.
+  UI copy uses Room for campaign maps, Arena for horde maps, and Run for horde
+  attempts; preview lines include chassis silhouettes and refresh on loadout
+  changes.
+- Tanks mid-room restart asks for confirmation before calling `restartRoom()`;
+  Cancel returns to Tanks with focus on the restart action, and picking tanks
+  never mutates the live world.
+- Horde runs record per-kind kills and per-player kills/downs in the simulation
+  (including mine and Mortar arc owner attribution), and the defeat screen shows
+  a structured summary with enemy SVG icons, player panels, and a session-only
+  new-best badge. Wave banners name kinds and use enemy SVG icons; the pre-launch
+  co-op touch helper appears on level select and Tanks.
+- Mobile fixes: landscape hint dismissal persists in touch settings and the hint
+  shows only during play, hold-fire distance keeps slider keys local, P1/P2 colors
+  are centralized, sound toggles include a speaker icon, and the modal dialog
+  traps Tab focus while Options/level-select triggers restore focus.
+- Updated scene fixtures and catalogue definitions for the changed HUD, menus,
+  Tanks, and horde summary, including the Tanks restart confirmation; a selected
+  visual comparison was inspected without replacing
+  `docs/visual-catalogue/current/`.
+- E2E coverage is trimmed to focused product flows: helper-only mobile/fullscreen
+  catalogue capture tests are removed, campaign reachability checks one scrolled
+  room per input type, and the smoke subset covers horde launch, native touch,
+  synthetic gamepad navigation, and fullscreen fallback in addition to the core
+  menu/co-op flows.
+- Playtest follow-up: Tanks stats mention mines only on Striker; UI copy uses
+  normal case instead of forced uppercase; menu dialogs stack vertically with a
+  fixed heading, scrollable content, and bottom actions; Options rows stack one
+  per line without horizontal overflow; the horde summary keeps stats scrollable
+  between the title and fixed bottom buttons; level select, Tanks, and Options
+  keep Back at the bottom; compact buttons use one column.
 
 ## Next action
 
-Owner: review the branch, playtest representative rooms with Striker, Mortar,
-Bulwark, and Decoy in solo and co-op, compare the refreshed visual gallery, and
-apply GitHub updates if wanted. After review, extract a fresh screenshot baseline
-with `npm run capture:visual:baseline` if any visual or scene changes follow;
-`docs/visual-catalogue/current/` here records development evidence, not aesthetic
-approval.
+Owner: review branch `feat/121-ux-improvements`, playtest the new fullscreen,
+scrolling level select, Tanks confirmation, vertical menus, and horde summary
+flows, compare the visual scenes, and apply GitHub updates. After review, extract
+a fresh screenshot baseline with `npm run capture:visual:baseline`;
+`docs/visual-catalogue/current/` still records earlier development evidence, not
+aesthetic approval.
 
 ## Open items
 
-- Solo Decoy completability is designed and validated geometrically (open sentry
-  in every room plus co-op reinforcements), but every room was not manually
-  playtested with each chassis.
-- Physical mobile controls and listen/feel still need owner hardware playtesting.
-- Browser matrix, release suite, and full `verify` were not run here; see
-  Verification.
+- Full visual comparison/baseline capture and non-Chromium browser suites
+  (`test:browsers`) were not run here; see Verification.
+- Release fullscreen review hit-test flake after `context.spec.ts` under sandbox
+  Chromium remains unresolved; see Verification.
+- Physical mobile controls, landscape hint feel, and audible mix still need owner
+  hardware checks.
 
 ## Verification
 
-Local evidence on 2026-12-23 (working tree on `feat/50-campaign-and-horde-maps`;
-Node `24.11.0` / npm `12.2.0`):
+Local evidence on 2026-12-23 (working tree on `feat/121-ux-improvements`; Node
+`24.11.0` / npm `12.2.0`):
 
 - `npm run verify:fast` — exit 0 (format, lint, typecheck, unit tests).
 - `npm run maps:check` — exit 0 (all campaign rooms and horde arenas valid; only
-  non-blocking spawn line-of-sight warnings).
-- `npm run capture:visual:baseline` — exit 0; all development scenes captured
-  (`docs/visual-catalogue/current/manifest.json` complete). Chromium needed
-  temporary sandbox launch flags `--no-sandbox --use-gl=swiftshader
---enable-unsafe-swiftshader` and a temporary larger capture timeout because
-  this sandbox's GPU process crashed at startup; both temporary edits were
-  reverted, so the manifest records a dirty source tree.
-- Focused Chromium e2e smoke `solo practice can launch any campaign room @smoke`
-  — exit 0, run with temporary sandbox launch flags `--no-sandbox
---use-gl=swiftshader --enable-unsafe-swiftshader` in a temporary config (removed
-  after the run).
-- Not run: `test:coverage`, full `test:e2e`, `test:release`, other browser
-  projects, and CI.
+  non-blocking warnings).
+- `npm run test:coverage` — exit 0 (simulation coverage thresholds met).
+- `npm run build`, `npm run build:single`, `npm run build:context` — exit 0.
+- Chromium e2e with temporary `--no-sandbox --use-gl=swiftshader
+--enable-unsafe-swiftshader` launch flags (config removed after the run) — all
+  tests passed, including menu layout for `horde-levels`,
+  `tanks-restart-confirm`, and `horde-defeat`, fullscreen flows from title/pause,
+  scrollable level select and reachability, Tanks confirmation, mobile hint
+  persistence, and the pre-launch touch helper.
+- Focused Chromium e2e for the trimmed smoke, mobile/fullscreen catalogue product
+  flows, level reachability, mobile, synthetic gamepad, and fullscreen fallback
+  specs with the temporary sandbox config — exit 0.
+- Visual comparison of selected changed scenes (`ui-horde-level-select`,
+  `ui-horde-defeat`, `ui-tanks`, `ui-tanks-restart-confirm`,
+  `ui-level-select-tanks-chip`, `ui-level-select`) with a temporary sandbox copy
+  of the read-only review config — exit non-zero as expected because the saved
+  development checkpoint predates the branch and lacks the new scene; actuals
+  and diffs are under `test-results/visual-review/` and the report is under
+  `playwright-report/visual-review/`. Inspected the horde legend, defeat accents,
+  and Tanks confirmation actuals; baseline files were not changed.
+- Chromium release suites with the temporary sandbox config — all passed except
+  `fullscreen-review-clip.spec.ts` review-toggle reachability after
+  `context.spec.ts` in one worker (`hit #overlay`); the same test passes in
+  isolation and after other release specs, and the failure reproduces by running
+  `context.spec.ts` before `fullscreen-review-clip.spec.ts` under the sandbox
+  launch flags. Not yet diagnosed as environment-specific or product code.
+- Playtest-fix follow-up on 2026-12-23: `npm run verify:fast` — exit 0; Chromium
+  e2e with the temporary sandbox config — `menu-layout.spec.ts` all passed
+  (including normal-case copy, vertical Options scrolling with no horizontal
+  overflow, bottom Back placement, and vertical scrollable horde summary),
+  `menu-session.spec.ts`, `mobile-layout.spec.ts`, and `gamepad.spec.ts` all
+  passed; `smoke.spec.ts`, `input-ownership.spec.ts`, and
+  `level-reachability.spec.ts` passed; `mobile.spec.ts` passed except
+  `aiming below hold-fire threshold does not fire, and Hold to fire can be
+disabled`, which failed once with a timing-sensitive shot count and passed
+  when rerun alone. Temporary screenshots at 1280x720 and compact 844x390 for
+  the title, Options, Tanks, horde summary, and horde level select were viewed
+  and removed; baseline files were not changed.
+- Not run: full visual catalogue comparison via `npm run test:visual:compare`,
+  `test:browsers` (Firefox/WebKit), and CI.
 
 ## Environment
 

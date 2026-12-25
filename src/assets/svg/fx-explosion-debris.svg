@@ -1,24 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-  <g stroke="#3b2f26" stroke-width="2" stroke-linejoin="round">
-    <polygon points="78,18 87,22 83,33 75,28" fill="#6b5a4d" />
-    <polygon points="122,34 132,39 125,47 117,41" fill="#b45309" />
-    <polygon points="134,78 144,84 136,92 128,85" fill="#4b423b" />
-    <polygon points="116,120 126,128 117,134 110,126" fill="#786350" />
-    <polygon points="72,130 82,136 76,144 67,138" fill="#4b423b" />
-    <polygon points="32,114 43,118 38,128 28,122" fill="#9a3412" />
-    <polygon points="18,72 29,68 32,78 21,81" fill="#6b5a4d" />
-    <polygon points="36,30 46,35 41,44 32,38" fill="#4b423b" />
-  </g>
-  <g fill="#f59e0b">
-    <circle cx="104" cy="30" r="2.8" />
-    <circle cx="132" cy="108" r="2.5" />
-    <circle cx="50" cy="130" r="2.6" />
-    <circle cx="28" cy="52" r="2.5" />
-  </g>
-  <g fill="#3b2f26" opacity="0.8">
-    <circle cx="58" cy="32" r="2.2" />
-    <circle cx="128" cy="60" r="2.2" />
-    <circle cx="96" cy="128" r="2.4" />
-    <circle cx="34" cy="96" r="2.2" />
-  </g>
+<g transform="rotate(-20 80 20)"><rect x="70.7" y="10.7" width="18.6" height="18.6" rx="2.4" fill="#c9a671" stroke="#1d1b1a" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><line x1="75.5" y1="19" x2="84.5" y2="19" stroke="#9c7a48" stroke-width="2" stroke-linecap="round"/></g><g transform="rotate(10 132 42)"><path d="M 132 30 L 134.96 37.92 L 143.41 38.29 L 136.79 43.56 L 139.05 51.71 L 132 47.04 L 124.95 51.71 L 127.21 43.56 L 120.59 38.29 L 129.04 37.92 Z" fill="#f2e5c5" stroke="#1d1b1a" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="rotate(30 142 96)"><path d="M 142 83 L 155 106.4 L 129 106.4 Z" fill="#c9302a" stroke="#1d1b1a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="rotate(25 112 132)"><rect x="103.32" y="123.32" width="17.36" height="17.36" rx="2.4" fill="#c9a671" stroke="#1d1b1a" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><line x1="107.8" y1="131" x2="116.2" y2="131" stroke="#9c7a48" stroke-width="2" stroke-linecap="round"/></g><g transform="rotate(0 66 142)"><path d="M 77.59 145.11 L 69.11 153.59 L 57.51 150.49 L 54.41 138.89 L 62.89 130.41 L 74.49 133.51 Z" fill="#8b8272" stroke="#1d1b1a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="66" cy="142" r="4.32" fill="#1d1b1a"/></g><g transform="rotate(-35 26 118)"><path d="M 26 105 L 39 128.4 L 13 128.4 Z" fill="#c9302a" stroke="#1d1b1a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="rotate(15 20 62)"><path d="M 20 51 L 22.72 58.26 L 30.46 58.6 L 24.39 63.43 L 26.47 70.9 L 20 66.62 L 13.53 70.9 L 15.61 63.43 L 9.54 58.6 L 17.28 58.26 Z" fill="#f2e5c5" stroke="#1d1b1a" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="rotate(-15 48 30)"><path d="M 37 25.6 L 55.7 22.3 L 59 35.5 L 42.5 41 Z" fill="#e6b23c" stroke="#1d1b1a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/></g><circle cx="140.65" cy="92.89" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="114.64" cy="100" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="113.77" cy="132" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="90.35" cy="118.64" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="67.11" cy="140.65" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="60" cy="114.64" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="28" cy="113.77" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="41.36" cy="90.35" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="19.35" cy="67.11" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="45.36" cy="60" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="46.23" cy="28" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="69.65" cy="41.36" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="92.89" cy="19.35" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="100" cy="45.36" r="2.1" fill="#9c7a48" opacity="0.9"/><circle cx="132" cy="46.23" r="2.8" fill="#1d1b1a" opacity="0.85"/><circle cx="118.64" cy="69.65" r="2.1" fill="#9c7a48" opacity="0.9"/>
 </svg>

@@ -1,11 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <ellipse cx="32" cy="40" rx="22" ry="12" fill="#7c4a12" opacity="0.32" />
-  <ellipse cx="32" cy="34" rx="21" ry="11" fill="#d97706" stroke="#78350f" stroke-width="3" />
-  <ellipse cx="32" cy="29" rx="21" ry="11" fill="#facc15" stroke="#78350f" stroke-width="3" />
-  <ellipse cx="32" cy="28" rx="14" ry="6.5" fill="#fef08a" opacity="0.7" />
-  <ellipse cx="32" cy="28" rx="5.5" ry="2.6" fill="#f59e0b" stroke="#92400e" stroke-width="1.8" />
-  <circle cx="24" cy="26" r="1.5" fill="#92400e" opacity="0.55" />
-  <circle cx="40" cy="26" r="1.5" fill="#92400e" opacity="0.55" />
-  <circle cx="32" cy="23.5" r="1.3" fill="#92400e" opacity="0.55" />
-  <circle cx="32" cy="32.5" r="1.3" fill="#92400e" opacity="0.55" />
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<ellipse cx="32" cy="39" rx="24" ry="11" fill="#1d1b1a" opacity="0.22"/><circle cx="32" cy="32" r="22" fill="#49433b" stroke="#1d1b1a" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="48.45" cy="41.5" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32" cy="51" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="15.55" cy="41.5" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="15.55" cy="22.5" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32" cy="13" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="48.45" cy="22.5" r="3.2" fill="#8b8272" stroke="#1d1b1a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32" cy="32" r="14.6" fill="#6f6759" stroke="#1d1b1a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M 32 21.8 L 34.64 28.37 L 41.7 28.85 L 36.27 33.39 L 38 40.25 L 32 36.49 L 26 40.25 L 27.73 33.39 L 22.3 28.85 L 29.36 28.37 Z" fill="none" stroke="#f2e5c5" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32" cy="32" r="2.6" fill="#f2e5c5" opacity="0.8"/><path d="M 15 22 A 20 20 0 0 1 24 14.5" fill="none" stroke="#fbf3da" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" opacity="0.5"/>
 </svg>

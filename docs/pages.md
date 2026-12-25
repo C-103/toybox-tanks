@@ -1,6 +1,6 @@
 # GitHub Pages deployment
 
-Target: https://ratatwiskr.github.io/toybox-tanks/
+Target: https://c-103.github.io/toybox-tanks/
 
 Live deployment and smoke state is authoritative on GitHub. This document
 describes the workflow and the owner checks; it does not claim a current
@@ -47,7 +47,7 @@ tooling typecheck.
 To run against a known deployed revision in an execution-capable environment:
 
 ```sh
-PAGES_BASE_URL=https://ratatwiskr.github.io/toybox-tanks/ \
+PAGES_BASE_URL=https://c-103.github.io/toybox-tanks/ \
 PAGES_EXPECTED_SHA=<full-40-character-commit-sha> npm run test:pages
 ```
 
@@ -58,8 +58,8 @@ but does not automatically roll back an already published deployment.
 ## Owner setup and acceptance
 
 - Pages source: GitHub Actions. No gh-pages branch or personal token is needed.
-- Restrict the github-pages environment deployment branches to main. This remote
-  protection setting is not configured or verified by these repository files.
+- The repository's github-pages environment is configured to allow deployments
+  from main only.
 - Inspect the Actions run for the tested revision: verify, deploy-pages, and
   pages-smoke must succeed; retain the run URL and artifacts on failure.
 - Perform a short real-keyboard solo/co-op test on the published URL.

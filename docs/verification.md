@@ -293,18 +293,17 @@ squash make SHAs stale); do not mark checks pass from automated runs.
 
 ## CI
 
-`.github/workflows/verify.yml` runs on pushes to `main` and on pull requests:
+`.github/workflows/verify.yml` runs on branch pushes and on pull requests:
 clean checkout, pinned Node with npm cache, `npm ci`, Playwright browser install,
 `npm run verify` (includes `maps:check`), `npm run test:browsers`, and upload of
 `playwright-report/` and `test-results/` on every outcome. Exact versions and step
 order live in the workflow and lockfile.
 
-On pushes to `main` only, the workflow then deploys the verified `dist/` to
-GitHub Pages and runs `npm run test:pages` against the published site. That job
-runs after merge, so a failure there reports a broken live site but cannot block
-the merge. Anything that must stop a bad change from reaching `main` has to run
-in `verify` on the pull request, which is why the release journey lives in
-`test:release`.
+On branch pushes, the workflow then deploys the verified `dist/` to GitHub Pages
+and runs `npm run test:pages` against the published site. All branches share
+the same Pages site; pull requests do not deploy. Anything that must stop a bad
+change from reaching a branch has to run in `verify` on the pull request, which
+is why the release journey lives in `test:release`.
 
 Retries remain at zero. Browser installation or sandbox failures are environment
 blockers, not passes. The workflow file alone does not enable branch protection or

@@ -1,6 +1,6 @@
 # GitHub Pages deployment
 
-Target: https://ratatwiskr.github.io/toybox-tanks/
+Target: https://c-103.github.io/toybox-tanks/
 
 Live deployment and smoke state is authoritative on GitHub. This document
 describes the workflow and the owner checks; it does not claim a current
@@ -9,16 +9,16 @@ deployment result.
 ## Workflow
 
 `.github/workflows/verify.yml` retains `npm run verify` and
-`npm run test:browsers`. On main, it uploads only the verified `dist/` output
-using the official Pages artifact action. The deployment job requires the
-verification job and uses the `github-pages` environment. Pull requests never
-deploy. The workflow can also be dispatched manually on main.
+`npm run test:browsers`. On branch pushes, it uploads only the verified `dist/`
+output using the official Pages artifact action. The deployment job requires
+the verification job and uses the `github-pages` environment. Pull requests
+never deploy. The workflow can also be dispatched manually on a branch.
 
-Main workflows are serialized without cancelling an active deployment; a newer
-pending run may replace an older pending run. Immediately before deploying, the
-workflow checks that its SHA still matches main. An obsolete revision skips the
-deployment and live smoke. This publishes the latest verified development
-version, not every commit as a retained release.
+Immediately before deploying, the workflow checks that its SHA still matches
+the selected branch. An obsolete revision skips the deployment and live smoke.
+All branches publish to the same Pages site, so the latest successful branch
+deployment determines its contents; this does not retain each commit as a
+separate release.
 
 The only additional file in the published output is `deployed-commit.txt`,
 containing the public source commit SHA. No repository files outside dist are
@@ -58,8 +58,9 @@ but does not automatically roll back an already published deployment.
 ## Owner setup and acceptance
 
 - Pages source: GitHub Actions. No gh-pages branch or personal token is needed.
-- Restrict the github-pages environment deployment branches to main. This remote
-  protection setting is not configured or verified by these repository files.
+- Configure the `github-pages` environment to allow deployment from every
+  branch that should publish. This remote setting is not configured or verified
+  by these repository files.
 - Inspect the Actions run for the tested revision: verify, deploy-pages, and
   pages-smoke must succeed; retain the run URL and artifacts on failure.
 - Perform a short real-keyboard solo/co-op test on the published URL.
